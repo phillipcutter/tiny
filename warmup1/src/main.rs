@@ -33,14 +33,13 @@ impl Context {
             Ok(())
         } else {
             Err(SyntaxError)
-        }
+        };
     }
 }
 
 fn print(msg: String, context: &mut Context) {
     context.output.push_str(&msg);
 }
-
 
 fn number(input: &mut Context) -> i32 {
     let mut result;
@@ -122,7 +121,11 @@ fn process_input(input: &mut Context) {
 fn main() {
     let stdin = io::stdin();
     for line in stdin.lock().lines() {
-        let mut ctx = Context { input: line.expect("Couldn't parse stdin"), current_idx: 0, output: "".to_string() };
+        let mut ctx = Context {
+            input: line.expect("Couldn't parse stdin"),
+            current_idx: 0,
+            output: "".to_string(),
+        };
         process_input(&mut ctx);
         print!("{}", ctx.output);
     }
@@ -130,19 +133,23 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Context, process_input};
+    use crate::{process_input, Context};
 
-    const tests: &'static [(&str, &str)] = &[
+    const TESTS: &'static [(&str, &str)] = &[
         ("1+1.", "2\n"),
         ("4+4/2-(1+0-1).", "6\n"),
         ("1+1.4+4/2-(1+0-1).", "2\n6\n"),
-        ("1 +2 *(3+4) . 7 * 6 .", "15\n42\n")
+        ("1 +2 *(3+4) . 7 * 6 .", "15\n42\n"),
     ];
 
     #[test]
     fn test_inputs() {
-        for (input, output) in tests {
-            let mut ctx = Context {input: input.to_string(), current_idx: 0, output: "".to_string() };
+        for (input, output) in TESTS {
+            let mut ctx = Context {
+                input: input.to_string(),
+                current_idx: 0,
+                output: "".to_string(),
+            };
             process_input(&mut ctx);
             assert_eq!(ctx.output, *output);
         }
