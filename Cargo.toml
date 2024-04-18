@@ -1,0 +1,2 @@
+[workspace]
+members = ["./tiny", "./warmup1", "./warmup2"]

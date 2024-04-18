@@ -40,6 +40,15 @@ mod tests {
             "computation var i <- 2 * 3; var abracadabra <- 7; (((abracadabra * i))); i - 5 - 1 .",
             "42\n0\n",
         ),
+        (
+            "computation
+            var i <- 1;
+            var b <- 2*2;
+            i + b;
+            var x <- b + i / 2;
+            x * b * 4.",
+            "5\n64\n",
+        ),
     ];
 
     #[test]
