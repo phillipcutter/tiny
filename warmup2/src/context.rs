@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
+pub struct SyntaxError;
+
+#[derive(Debug, Clone)]
 pub struct RuntimeError;
 
 pub struct Context {
