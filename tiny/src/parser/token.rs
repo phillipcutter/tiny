@@ -1,4 +1,6 @@
-#[derive(Debug)]
+use super::node::Integer;
+
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Token {
     EOF,
 
@@ -9,8 +11,8 @@ pub enum Token {
     GreaterThan,      // >
     GreaterThanEqual, // >=
 
-    Identifier, // varName
-    Number,     // 1234
+    Identifier(String), // varName
+    Number(Integer),    // 1234
 
     Times,    // *
     Divide,   // /
@@ -44,4 +46,20 @@ pub enum Token {
 
     Semicolon, // ;
     Comma,     // ,
+    Period,    // .
+}
+
+#[derive(Debug, Clone)]
+pub enum ExpressionToken {
+    Equals,           // ==
+    NotEquals,        // !=
+    LessThan,         // <
+    LessThanEqual,    // <=
+    GreaterThan,      // >
+    GreaterThanEqual, // >=
+
+    Times,    // *
+    Divide,   // /
+    Add,      // +
+    Subtract, // -
 }

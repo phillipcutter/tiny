@@ -1,0 +1,9 @@
+main
+var a,b,c;
+{
+    let a<-call InputNum();
+    let b<-b;
+    let b<-3;
+    let c<-a+b;
+    call OutputNum(c);
+}.

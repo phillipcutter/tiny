@@ -19,8 +19,15 @@ impl FileReader {
 
     pub fn next_char(&mut self) -> char {
         // Do we want to return a special EOF type here at some point? (rather than null byte)
-        self.contents.chars().nth(self.idx).unwrap_or('\0')
+        let c = self.contents.chars().nth(self.idx).unwrap_or('\0');
         self.idx += 1;
+        c
+    }
+
+    pub fn rewind_n(&mut self, n: i32) {
+        for i in 0..n {
+            self.rewind_once();
+        }
     }
 
     pub fn rewind_once(&mut self) {

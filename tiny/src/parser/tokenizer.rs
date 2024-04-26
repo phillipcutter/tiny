@@ -1,11 +1,14 @@
+use std::borrow::Borrow;
 use std::fmt::format;
 
 use super::error::SyntaxError;
 use super::file_reader::FileReader;
+use super::node::Integer;
 use super::token::Token;
 
 pub struct Tokenizer {
     reader: FileReader,
+    next: Option<Token>,
 }
 
 fn is_whitespace(c: char) -> bool {
@@ -14,7 +17,7 @@ fn is_whitespace(c: char) -> bool {
 
 impl Tokenizer {
     pub fn new(reader: FileReader) -> Self {
-        Tokenizer { reader }
+        Tokenizer { reader, next: None }
     }
 
     fn get_next_tok_char(&mut self) -> char {
@@ -25,16 +28,81 @@ impl Tokenizer {
         c
     }
 
+    pub fn preview_next_char(&mut self) -> char {
+        let c = self.get_next_tok_char();
+        self.reader.rewind_once();
+        c
+    }
+
     fn match_str(&mut self, s: &str) -> bool {
+        let mut i = 0;
         for c in s.chars() {
+            i += 1;
             if c != self.reader.next_char() {
+                self.reader.rewind_n(i);
                 return false;
             }
         }
         true
     }
 
+    pub fn get_identifier(&mut self) -> String {
+        let mut s = String::new();
+
+        let mut c = self.reader.next_char();
+        while !self.reader.is_eof() && is_whitespace(c) {
+            c = self.reader.next_char();
+        }
+
+        if self.reader.is_eof() {
+            panic!("Wanted identifier, but found EOF");
+        } else {
+            while ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
+                s.push(c);
+                c = self.reader.next_char();
+            }
+            self.reader.rewind_once();
+        }
+        s
+    }
+
+    pub fn get_number(&mut self) -> Integer {
+        let mut num: i32 = 0;
+
+        let mut c = self.reader.next_char();
+        while !self.reader.is_eof() && is_whitespace(c) {
+            c = self.reader.next_char();
+        }
+
+        if self.reader.is_eof() {
+            panic!("Wanted identifier, but found EOF");
+        } else {
+            while '0' <= c && c <= '9' {
+                num = num * 10 + (c.to_digit(10).unwrap()) as i32;
+                c = self.reader.next_char();
+            }
+            self.reader.rewind_once();
+        }
+        num
+    }
+
+    pub fn preview_next(&mut self) -> Token {
+        if self.next.is_none() {
+            self.next = Some(self.get_next().unwrap());
+        }
+        self.next.as_ref().unwrap().clone()
+    }
+
     pub fn get_next(&mut self) -> Result<Token, SyntaxError> {
+        match self.next.as_ref() {
+            Some(t) => {
+                let tok = t.clone();
+                self.next = None;
+                return Ok(tok);
+            }
+            _ => (),
+        }
+
         let mut c = self.reader.next_char();
         while !self.reader.is_eof() && is_whitespace(c) {
             c = self.reader.next_char();
@@ -43,7 +111,7 @@ impl Tokenizer {
         if self.reader.is_eof() {
             return Ok(Token::EOF);
         } else {
-            match c {
+            let tok = match c {
                 '=' => {
                     c = self.reader.next_char();
                     if c == '=' {
@@ -95,28 +163,37 @@ impl Tokenizer {
                     if self.match_str("et") {
                         Ok(Token::Let)
                     } else {
-                        Err(SyntaxError("let".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('l'.into()))
                     }
                 }
                 'c' => {
                     if self.match_str("all") {
                         Ok(Token::Call)
                     } else {
-                        Err(SyntaxError("call".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('c'.into()))
                     }
                 }
                 'f' => {
-                    if self.match_str("unction") {
-                        Ok(Token::Function)
+                    c = self.reader.next_char();
+                    if c == 'u' {
+                        if self.match_str("nction") {
+                            Ok(Token::Function)
+                        } else {
+                            Ok(self.match_remaining_to_identifier("fu".into()))
+                        }
                     } else {
-                        Err(SyntaxError("function".into(), "N/A".into()))
+                        if c == 'i' {
+                            Ok(Token::Fi)
+                        } else {
+                            Ok(self.match_remaining_to_identifier(format!("f{}", c)))
+                        }
                     }
                 }
                 'r' => {
                     if self.match_str("eturn") {
                         Ok(Token::Return)
                     } else {
-                        Err(SyntaxError("return".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('r'.into()))
                     }
                 }
                 'v' => {
@@ -125,72 +202,65 @@ impl Tokenizer {
                         if self.match_str("r") {
                             Ok(Token::Var)
                         } else {
-                            Err(SyntaxError("var".into(), "N/A".into()))
+                            Ok(self.match_remaining_to_identifier("va".into()))
                         }
                     } else if c == 'o' {
                         if self.match_str("id") {
                             Ok(Token::Var)
                         } else {
-                            Err(SyntaxError("void".into(), "N/A".into()))
+                            Ok(self.match_remaining_to_identifier("vo".into()))
                         }
                     } else {
-                        Err(SyntaxError("void/var".into(), format!("v{}", c)))
+                        Ok(self.match_remaining_to_identifier('v'.into()))
                     }
                 }
                 'm' => {
                     if self.match_str("ain") {
                         Ok(Token::Main)
                     } else {
-                        Err(SyntaxError("main".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('m'.into()))
                     }
                 }
                 'i' => {
                     if self.match_str("f") {
                         Ok(Token::If)
                     } else {
-                        Err(SyntaxError("if".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('i'.into()))
                     }
                 }
                 't' => {
                     if self.match_str("hen") {
                         Ok(Token::Then)
                     } else {
-                        Err(SyntaxError("then".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('t'.into()))
                     }
                 }
                 'e' => {
                     if self.match_str("lse") {
                         Ok(Token::Else)
                     } else {
-                        Err(SyntaxError("else".into(), "N/A".into()))
-                    }
-                }
-                'f' => {
-                    if self.match_str("i") {
-                        Ok(Token::Fi)
-                    } else {
-                        Err(SyntaxError("fi".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('e'.into()))
                     }
                 }
                 'w' => {
                     if self.match_str("hile") {
                         Ok(Token::While)
                     } else {
-                        Err(SyntaxError("while".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('w'.into()))
                     }
                 }
                 'd' => {
                     if self.match_str("o") {
                         Ok(Token::Do)
                     } else {
-                        Err(SyntaxError("do".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('d'.into()))
                     }
                 }
                 'o' => {
                     if self.match_str("d") {
                         Ok(Token::Od)
                     } else {
-                        Err(SyntaxError("od".into(), "N/A".into()))
+                        Ok(self.match_remaining_to_identifier('o'.into()))
                     }
                 }
                 '(' => Ok(Token::LParen),
@@ -199,7 +269,41 @@ impl Tokenizer {
                 '}' => Ok(Token::RCurly),
                 ';' => Ok(Token::Semicolon),
                 ',' => Ok(Token::Comma),
-            }
+                '.' => Ok(Token::Period),
+                _ => {
+                    if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') {
+                        Ok(self.match_remaining_to_identifier(c.into()))
+                    } else if '0' <= c && c <= '9' {
+                        self.reader.rewind_once();
+                        Ok(self.match_number())
+                    } else {
+                        panic!("Unknown token for char '{}'", c);
+                    }
+                }
+            };
+            tok
         }
+    }
+
+    fn match_remaining_to_identifier(&mut self, mut s: String) -> Token {
+        let mut c = self.reader.next_char();
+        while ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
+            s.push(c);
+            c = self.reader.next_char();
+        }
+        self.reader.rewind_once();
+        Token::Identifier(s)
+    }
+
+    fn match_number(&mut self) -> Token {
+        let mut num: Integer = 0;
+
+        let mut c = self.reader.next_char();
+        while '0' <= c && c <= '9' {
+            num = num * 10 + (c as Integer - '0' as Integer);
+            c = self.reader.next_char();
+        }
+        self.reader.rewind_once();
+        Token::Number(num)
     }
 }
