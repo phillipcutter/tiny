@@ -72,7 +72,6 @@ impl Parser {
         let end = self.tokenizer.last_tok_end;
 
         // annotation should have carets (^) under errored token
-        dbg!(start, end, error_msg);
         let annotation = format!(
             "{:>4}   {}{}{}{}\n\t{}{}{}\n",
             "",
@@ -125,7 +124,6 @@ impl Parser {
         let mut statements: Vec<Statement> = vec![];
         let mut t = self.tokenizer.preview_next();
         while !end_tokens.contains(&t) {
-            let mut expect_semicolon = true;
             match t {
                 Token::Let => {
                     self.tokenizer.get_next().unwrap(); // Consume
@@ -148,7 +146,7 @@ impl Parser {
                         self.tokenizer.get_next().unwrap(); // Consume
 
                         statements.push(Statement::IfStatement(relation, if_statements, vec![]))
-                    } else if (self.tokenizer.preview_next() == Token::Else) {
+                    } else if self.tokenizer.preview_next() == Token::Else {
                         self.tokenizer.get_next().unwrap(); // Consume
 
                         let else_statements = self.statement_list(&[Token::Fi]);
@@ -163,8 +161,15 @@ impl Parser {
                     } else {
                         self.error(&format!("Unexpected token {:?}", t));
                     }
+                }
+                Token::While => {
+                    self.tokenizer.get_next().unwrap(); // Consume
 
-                    expect_semicolon = false; // fi ends this block, not a semicolon
+                    let relation = self.relation();
+                    self.expect_next_token(Token::Do);
+                    let while_statements = self.statement_list(&[Token::Od]);
+                    statements.push(Statement::WhileStatement(relation, while_statements));
+                    self.expect_next_token(Token::Od);
                 }
                 Token::RCurly => self.expect_next_token(Token::Period),
                 Token::Return => {
@@ -174,9 +179,7 @@ impl Parser {
                 }
                 _ => self.error(&format!("Unexpcted token {:?}", t)),
             }
-            if expect_semicolon {
-                self.expect_next_token(Token::Semicolon);
-            }
+            self.expect_next_token(Token::Semicolon);
             t = self.tokenizer.preview_next();
         }
         statements

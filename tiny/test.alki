@@ -9,11 +9,15 @@ var a,b,c;
         let b<-a;
     else
         let a<-b;
-    fi
+    fi;
 
     if a<b then
         let c<-a-b;
-    fi
+    fi;
+
+    while a <10 do
+        let a<-a+1;
+    od;
 
     let c<-a+b;
     call OutputNum(c);

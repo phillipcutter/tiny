@@ -34,7 +34,7 @@ pub enum Statement {
     Assignment(String, Expression),
     StatementExpr(Expression),
     IfStatement(Relation, Vec<Statement>, Vec<Statement>),
-    WhileStatement(Expression, Vec<Statement>),
+    WhileStatement(Relation, Vec<Statement>),
     ReturnStatement(Expression),
 }
 
