@@ -50,14 +50,17 @@ pub enum Token {
 }
 
 #[derive(Debug, Clone)]
-pub enum ExpressionToken {
+pub enum RelationToken {
     Equals,           // ==
     NotEquals,        // !=
     LessThan,         // <
     LessThanEqual,    // <=
     GreaterThan,      // >
     GreaterThanEqual, // >=
+}
 
+#[derive(Debug, Clone)]
+pub enum ExpressionToken {
     Times,    // *
     Divide,   // /
     Add,      // +

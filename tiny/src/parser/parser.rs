@@ -2,9 +2,11 @@ use std::borrow::Borrow;
 
 use super::node::Expression;
 use super::node::MainFunc;
+use super::node::Relation;
 use super::node::Term;
 use super::node::VarDeclaration;
 use super::token::ExpressionToken;
+use super::token::RelationToken;
 use super::token::Token;
 use super::tokenizer::Tokenizer;
 use crate::ir::ir::IR;
@@ -26,8 +28,64 @@ impl Parser {
 
     fn expect_token_eq(&mut self, t: Token, token: Token) {
         if t != token {
-            panic!("Expected token '{:#?}', but got '{:#?}'", token, t);
+            self.error(&format!(
+                "Expected token '{:#?}', but got '{:#?}'",
+                token, t
+            ));
         }
+    }
+
+    fn error(&mut self, error_msg: &str) -> ! {
+        const RED: &str = "\x1b[91m";
+        const PURPLE: &str = "\x1b[95m";
+        const YELLOW: &str = "\x1b[93m";
+        const END: &str = "\x1b[0m";
+
+        let line = self.tokenizer.reader.line_number();
+        let prev = self
+            .tokenizer
+            .reader
+            .lines_with_line_numbers(line - 3, line - 1)
+            .iter()
+            .map(|(n, l)| format!("{}{:>4} |{} {}", PURPLE, n, END, l))
+            .collect::<Vec<String>>()
+            .join("\n");
+
+        let next = self
+            .tokenizer
+            .reader
+            .lines_with_line_numbers(line + 1, line + 3)
+            .iter()
+            .map(|(n, l)| format!("{}{:>4} |{} {}", PURPLE, n, END, l))
+            .collect::<Vec<String>>()
+            .join("\n");
+
+        let current = format!(
+            "{}{:>4} |{} {}",
+            PURPLE,
+            self.tokenizer.reader.line_number(),
+            END,
+            self.tokenizer.reader.current_line()
+        );
+
+        let start = self.tokenizer.last_tok_start;
+        let end = self.tokenizer.last_tok_end;
+
+        // annotation should have carets (^) under errored token
+        dbg!(start, end, error_msg);
+        let annotation = format!(
+            "{:>4}   {}{}{}{}\n\t{}{}{}\n",
+            "",
+            " ".repeat(start),
+            YELLOW,
+            "^".repeat(end - start),
+            END,
+            RED,
+            error_msg,
+            END,
+        );
+
+        panic!("{}\n{}\n{}\n{}\n", prev, current, annotation, next);
     }
 
     pub fn computation(&mut self) -> MainFunc {
@@ -53,10 +111,21 @@ impl Parser {
         // TODO later
 
         // Main function declaration
-        let mut statements: Vec<Statement> = vec![];
         self.expect_next_token(Token::LCurly);
-        while self.tokenizer.preview_next() != Token::RCurly {
-            t = self.tokenizer.preview_next();
+
+        let statements = self.statement_list(&[Token::RCurly]);
+
+        dbg!(MainFunc {
+            global_vars: vars,
+            statements: statements,
+        })
+    }
+
+    fn statement_list(&mut self, end_tokens: &[Token]) -> Vec<Statement> {
+        let mut statements: Vec<Statement> = vec![];
+        let mut t = self.tokenizer.preview_next();
+        while !end_tokens.contains(&t) {
+            let mut expect_semicolon = true;
             match t {
                 Token::Let => {
                     self.tokenizer.get_next().unwrap(); // Consume
@@ -69,16 +138,48 @@ impl Parser {
                     // self.factor will find a function call here
                     statements.push(Statement::StatementExpr(self.factor()));
                 }
-                Token::RCurly => self.expect_next_token(Token::Period),
-                _ => panic!("Unexpcted token {:?}", t),
-            }
-            self.expect_next_token(Token::Semicolon);
-        }
+                Token::If => {
+                    self.tokenizer.get_next().unwrap(); // Consume
 
-        dbg!(MainFunc {
-            global_vars: vars,
-            statements: statements,
-        })
+                    let relation = self.relation();
+                    self.expect_next_token(Token::Then);
+                    let if_statements = self.statement_list(&[Token::Else, Token::Fi]);
+                    if self.tokenizer.preview_next() == Token::Fi {
+                        self.tokenizer.get_next().unwrap(); // Consume
+
+                        statements.push(Statement::IfStatement(relation, if_statements, vec![]))
+                    } else if (self.tokenizer.preview_next() == Token::Else) {
+                        self.tokenizer.get_next().unwrap(); // Consume
+
+                        let else_statements = self.statement_list(&[Token::Fi]);
+
+                        self.expect_next_token(Token::Fi);
+
+                        statements.push(Statement::IfStatement(
+                            relation,
+                            if_statements,
+                            else_statements,
+                        ))
+                    } else {
+                        self.error(&format!("Unexpected token {:?}", t));
+                    }
+
+                    expect_semicolon = false; // fi ends this block, not a semicolon
+                }
+                Token::RCurly => self.expect_next_token(Token::Period),
+                Token::Return => {
+                    self.tokenizer.get_next().unwrap(); // Consume
+
+                    statements.push(Statement::ReturnStatement(self.expression()))
+                }
+                _ => self.error(&format!("Unexpcted token {:?}", t)),
+            }
+            if expect_semicolon {
+                self.expect_next_token(Token::Semicolon);
+            }
+            t = self.tokenizer.preview_next();
+        }
+        statements
     }
 
     fn factor(&mut self) -> Expression {
@@ -115,7 +216,7 @@ impl Parser {
 
             Expression::Term(Term::Number(num))
         } else {
-            panic!("Unexpected token {:?}", t);
+            self.error(&format!("Unexpected token {:?}", t));
         }
     }
 
@@ -162,6 +263,28 @@ impl Parser {
             )
         } else {
             left_term
+        }
+    }
+
+    fn relation(&mut self) -> Relation {
+        let left_term = self.expression();
+
+        let op = match self.tokenizer.get_next().unwrap() {
+            Token::Equals => RelationToken::Equals,
+            Token::NotEquals => RelationToken::NotEquals,
+            Token::LessThan => RelationToken::LessThan,
+            Token::LessThanEqual => RelationToken::LessThanEqual,
+            Token::GreaterThan => RelationToken::GreaterThan,
+            Token::GreaterThanEqual => RelationToken::GreaterThanEqual,
+            t => self.error(&format!("Unexpected token {:?}", t)),
+        };
+
+        let right_term = self.expression();
+
+        Relation {
+            left: left_term,
+            op,
+            right: right_term,
         }
     }
 }

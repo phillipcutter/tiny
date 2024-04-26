@@ -7,8 +7,10 @@ use super::node::Integer;
 use super::token::Token;
 
 pub struct Tokenizer {
-    reader: FileReader,
+    pub reader: FileReader,
     next: Option<Token>,
+    pub last_tok_start: usize,
+    pub last_tok_end: usize,
 }
 
 fn is_whitespace(c: char) -> bool {
@@ -17,7 +19,12 @@ fn is_whitespace(c: char) -> bool {
 
 impl Tokenizer {
     pub fn new(reader: FileReader) -> Self {
-        Tokenizer { reader, next: None }
+        Tokenizer {
+            reader,
+            next: None,
+            last_tok_start: 0,
+            last_tok_end: 0,
+        }
     }
 
     fn get_next_tok_char(&mut self) -> char {
@@ -108,6 +115,8 @@ impl Tokenizer {
             c = self.reader.next_char();
         }
 
+        self.last_tok_start = self.reader.get_line_position() - 1;
+
         if self.reader.is_eof() {
             return Ok(Token::EOF);
         } else {
@@ -135,8 +144,6 @@ impl Tokenizer {
                         Ok(Token::LessThanEqual)
                     } else if c == '-' {
                         Ok(Token::AssignArrow)
-                    } else if is_whitespace(c) {
-                        Ok(Token::LessThan)
                     } else {
                         // Otherwise, treat next char as token and backup
                         self.reader.rewind_once();
@@ -281,6 +288,7 @@ impl Tokenizer {
                     }
                 }
             };
+            self.last_tok_end = self.reader.get_line_position();
             tok
         }
     }

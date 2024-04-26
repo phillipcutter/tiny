@@ -1,4 +1,4 @@
-use super::token::ExpressionToken;
+use super::token::{ExpressionToken, RelationToken};
 
 #[derive(Debug, Clone)]
 pub struct VarDeclaration {
@@ -23,10 +23,17 @@ pub enum Expression {
 }
 
 #[derive(Debug, Clone)]
+pub struct Relation {
+    pub left: Expression,
+    pub op: RelationToken,
+    pub right: Expression,
+}
+
+#[derive(Debug, Clone)]
 pub enum Statement {
     Assignment(String, Expression),
     StatementExpr(Expression),
-    IfStatement(Expression, Vec<Statement>, Option<Box<Statement>>),
+    IfStatement(Relation, Vec<Statement>, Vec<Statement>),
     WhileStatement(Expression, Vec<Statement>),
     ReturnStatement(Expression),
 }
