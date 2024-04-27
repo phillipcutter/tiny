@@ -1,24 +1,10 @@
 main
-var a,b,c;
+var a, b, c, d, e;
 {
-    let a<-call InputNum();
-    let b<-b;
-    let b<-3;
-
-    if a < b then
-        let b<-a;
-    else
-        let a<-b;
-    fi;
-
-    if a<b then
-        let c<-a-b;
-    fi;
-
-    while a <10 do
-        let a<-a+1;
-    od;
-
-    let c<-a+b;
-    call OutputNum(c);
+    let a <- call InputNum();
+    let b <- a;
+    let c <- b;
+    let d <- b + c;
+    let e <- a + b;
+    call OutputNum(a);
 }.

@@ -1,5 +1,6 @@
-use super::basic_block::BasicBlock;
+use super::basic_block::{BasicBlock, BlockManager};
 
+#[derive(Debug, Clone)]
 pub struct ProgramContext {
     // Global top-level basic block (global vars)
     // global: BasicBlock,
@@ -8,5 +9,5 @@ pub struct ProgramContext {
     //
 
     // Main function
-    main: BasicBlock,
+    pub main: BlockManager,
 }

@@ -1,4 +1,7 @@
-use crate::parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer};
+use crate::{
+    ir::builder::build_program_context,
+    parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
+};
 
 mod ir;
 mod parser;
@@ -10,5 +13,8 @@ fn main() {
     let tokenizer = Tokenizer::new(reader);
     let mut parser = Parser::new(tokenizer);
 
-    parser.computation();
+    let main = parser.computation();
+
+    let ctx = build_program_context(main);
+    dbg!(ctx);
 }

@@ -1,3 +1,4 @@
+#[derive(Debug, Clone)]
 pub enum Op {
     Const, // Do we want this
 
@@ -26,8 +27,9 @@ pub enum Op {
     WriteNL,
 }
 
+#[derive(Debug, Clone)]
 pub struct IR {
-    op: Op,
-    x: u32,
-    y: u32,
+    pub op: Op,
+    pub x: u32,
+    pub y: u32,
 }
