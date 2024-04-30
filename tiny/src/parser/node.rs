@@ -3,10 +3,10 @@ use super::token::{ExpressionToken, RelationToken};
 #[derive(Debug, Clone)]
 pub struct VarDeclaration {
     // Type
-    pub name: String,
+    pub name: usize,
 }
 
-type Identifier = String;
+type Identifier = usize;
 pub type Integer = i32;
 
 #[derive(Debug, Clone)]
@@ -31,7 +31,7 @@ pub struct Relation {
 
 #[derive(Debug, Clone)]
 pub enum Statement {
-    Assignment(String, Expression),
+    Assignment(usize, Expression),
     StatementExpr(Expression),
     IfStatement(Relation, Vec<Statement>, Vec<Statement>),
     WhileStatement(Relation, Vec<Statement>),

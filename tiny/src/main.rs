@@ -1,5 +1,5 @@
 use crate::{
-    ir::builder::build_program_context,
+    ir::{builder::build_program_context, visualization::graph::Graph},
     parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
 };
 
@@ -16,5 +16,11 @@ fn main() {
     let main = parser.computation();
 
     let ctx = build_program_context(main);
-    dbg!(ctx);
+    // dbg!(ctx);
+
+    let mut graph = Graph::new();
+
+    graph.load_program(&ctx);
+
+    println!("{}", graph.build());
 }

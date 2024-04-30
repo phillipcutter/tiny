@@ -1,12 +1,12 @@
-use std::{collections::HashMap, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use super::ir::{Op, IR};
 
 #[derive(Debug, Clone)]
 pub struct BasicBlock {
-    instructions: Vec<(u32, IR)>,
-    branch: Option<Box<BasicBlock>>,
-    fall_through: Option<Rc<BasicBlock>>,
+    pub instructions: Vec<(usize, IR)>,
+    pub branch: Option<Box<BasicBlock>>,
+    pub fall_through: Option<Rc<RefCell<BasicBlock>>>,
 }
 
 impl BasicBlock {
@@ -17,41 +17,50 @@ impl BasicBlock {
             fall_through: None,
         }
     }
+
+    pub fn add_block_fall_through(&mut self) -> Rc<RefCell<BasicBlock>> {
+        let block = Rc::new(RefCell::new(BasicBlock::new()));
+        self.fall_through = Some(block.clone());
+        block
+    }
 }
 
 #[derive(Debug, Clone)]
 pub struct BlockManager {
-    constant_block: BasicBlock,
-    first_block: BasicBlock,
+    pub first_block: BasicBlock,
 
-    assignment_idx: u32,
     var_assignments: HashMap<u32, u32>,
 }
 
 impl BlockManager {
     pub fn new() -> BlockManager {
         let mut manager = BlockManager {
-            constant_block: BasicBlock::new(),
             first_block: BasicBlock::new(),
-            assignment_idx: 1,
             var_assignments: HashMap::new(),
         };
 
-        manager.constant_block.instructions.push((
-            manager.assignment_idx,
-            IR {
-                op: Op::Const,
-                x: 0,
-                y: 0,
-            },
-        ));
-        manager.assignment_idx += 1;
+        // manager.constant_block.fall_through = Some(Rc::new(manager.first_block));
 
         manager
     }
 
-    pub fn insert_instruction(&mut self, block: &mut BasicBlock, ir: IR) {
-        block.instructions.push((self.assignment_idx, ir));
-        self.assignment_idx += 1;
+    // pub fn insert_instruction(&mut self, block: &mut BasicBlock, ir: IR) {
+    //     block.instructions.push((self.assignment_idx, ir));
+    // }
+
+    pub fn add_constant(&mut self, val: i32) -> usize {
+        self.first_block.instructions.push((
+            self.first_block.instructions.len() + 1,
+            IR {
+                op: Op::Const,
+                x: val,
+                y: 0,
+            },
+        ));
+        self.first_block.instructions.len()
+    }
+
+    pub fn add_assignment(&mut self, var: usize, val: usize) {
+        self.var_assignments.insert(var as u32, val as u32);
     }
 }

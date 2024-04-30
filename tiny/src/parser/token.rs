@@ -11,8 +11,8 @@ pub enum Token {
     GreaterThan,      // >
     GreaterThanEqual, // >=
 
-    Identifier(String), // varName
-    Number(Integer),    // 1234
+    Identifier(usize), // varName
+    Number(Integer),   // 1234
 
     Times,    // *
     Divide,   // /

@@ -30,6 +30,6 @@ pub enum Op {
 #[derive(Debug, Clone)]
 pub struct IR {
     pub op: Op,
-    pub x: u32,
-    pub y: u32,
+    pub x: i32,
+    pub y: i32,
 }

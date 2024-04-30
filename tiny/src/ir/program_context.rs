@@ -1,4 +1,4 @@
-use super::basic_block::{BasicBlock, BlockManager};
+use super::basic_block::BlockManager;
 
 #[derive(Debug, Clone)]
 pub struct ProgramContext {

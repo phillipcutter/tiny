@@ -1,4 +1,5 @@
 use std::borrow::Borrow;
+use std::collections::HashMap;
 use std::fmt::format;
 
 use super::error::SyntaxError;
@@ -11,19 +12,31 @@ pub struct Tokenizer {
     next: Option<Token>,
     pub last_tok_start: usize,
     pub last_tok_end: usize,
+    ident_table: HashMap<String, usize>,
 }
 
 fn is_whitespace(c: char) -> bool {
     c == ' ' || c == '\t' || c == '\n'
 }
 
+pub const INPUT_NUM: usize = 0;
+pub const OUTPUT_NUM: usize = 1;
+pub const OUTPUT_NEWLINE: usize = 2;
+
 impl Tokenizer {
     pub fn new(reader: FileReader) -> Self {
+        let mut ident_table = HashMap::new();
+
+        ident_table.insert("InputNum".to_string(), INPUT_NUM);
+        ident_table.insert("OutputNum".to_string(), OUTPUT_NUM);
+        ident_table.insert("OutputNewLine".to_string(), OUTPUT_NEWLINE);
+
         Tokenizer {
             reader,
             next: None,
             last_tok_start: 0,
             last_tok_end: 0,
+            ident_table,
         }
     }
 
@@ -53,7 +66,7 @@ impl Tokenizer {
         true
     }
 
-    pub fn get_identifier(&mut self) -> String {
+    pub fn get_identifier(&mut self) -> usize {
         let mut s = String::new();
 
         let mut c = self.reader.next_char();
@@ -70,7 +83,7 @@ impl Tokenizer {
             }
             self.reader.rewind_once();
         }
-        s
+        self.str_to_ident(s)
     }
 
     pub fn get_number(&mut self) -> Integer {
@@ -293,6 +306,26 @@ impl Tokenizer {
         }
     }
 
+    pub fn str_to_ident(&mut self, s: String) -> usize {
+        let id = self.ident_table.get(&s);
+        match id {
+            Some(&id) => id,
+            None => {
+                let id = self.ident_table.len();
+                self.ident_table.insert(s, id);
+                id
+            }
+        }
+    }
+
+    pub fn get_ident(&self, id: usize) -> &str {
+        self.ident_table
+            .iter()
+            .find(|&(_, &v)| v == id)
+            .map(|(k, _)| k.as_str())
+            .unwrap()
+    }
+
     fn match_remaining_to_identifier(&mut self, mut s: String) -> Token {
         let mut c = self.reader.next_char();
         while ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
@@ -300,7 +333,7 @@ impl Tokenizer {
             c = self.reader.next_char();
         }
         self.reader.rewind_once();
-        Token::Identifier(s)
+        Token::Identifier(self.str_to_ident(s))
     }
 
     fn match_number(&mut self) -> Token {
