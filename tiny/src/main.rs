@@ -1,5 +1,5 @@
 use crate::{
-    ir::{builder::build_program_context, visualization::graph::Graph},
+    ir::{builder::IrBuilder, visualization::graph::Graph},
     parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
 };
 
@@ -15,12 +15,24 @@ fn main() {
 
     let main = parser.computation();
 
-    let ctx = build_program_context(main);
+    let mut builder = IrBuilder::new();
+
+    let ctx = builder.build_program_context(main);
     // dbg!(ctx);
 
     let mut graph = Graph::new();
 
+    dbg!(&ctx);
+
     graph.load_program(&ctx);
 
-    println!("{}", graph.build());
+    let res = graph.build();
+
+    println!("{}", res);
+
+    // Write to file
+    use std::fs::File;
+    use std::io::Write;
+    let mut file = File::create("graph.dot").unwrap();
+    file.write_all(res.as_bytes()).unwrap();
 }

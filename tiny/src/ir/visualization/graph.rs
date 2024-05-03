@@ -1,9 +1,11 @@
+use std::collections::HashSet;
+
 use crate::ir::{basic_block::BasicBlock, ir::Op, program_context::ProgramContext};
 
 pub struct Graph {
     blocks: Vec<String>,
     edges: Vec<String>,
-    block_idx: usize,
+    blocks_added: HashSet<usize>,
 }
 
 impl Graph {
@@ -11,7 +13,7 @@ impl Graph {
         Graph {
             blocks: Vec::new(),
             edges: Vec::new(),
-            block_idx: 0,
+            blocks_added: HashSet::new(),
         }
     }
 
@@ -20,39 +22,50 @@ impl Graph {
     }
 
     fn traverse_block(&mut self, block: &BasicBlock) {
+        if self.blocks_added.contains(&block.block_id) {
+            return;
+        }
+
         // Add instructions
         let mut instructions = vec![];
         for (idx, instr) in block.instructions.iter() {
             instructions.push(match instr.op {
-                Op::Read => format!("{}: read", idx),
-                Op::WriteNL => format!("{}: writeNL", idx),
-                Op::Write => format!("{}: write {}", idx, instr.x),
-                Op::Const => format!("{}: const #{}", idx, instr.x),
-                Op::End => format!("{}: end", idx),
+                Op::Empty => format!("{}: {}", idx, instr.op),
+                Op::Read => format!("{}: {}", idx, instr.op),
+                Op::WriteNL => format!("{}: {}", idx, instr.op),
+                Op::Write => format!("{}: {} {}", idx, instr.op, instr.x),
+                Op::Const => format!("{}: {} #{}", idx, instr.op, instr.x),
+                Op::End => format!("{}: {}", instr.op, idx),
                 // 1 arg funcs
                 Op::Bra => format!("{}: bra {}", idx, instr.x),
                 // Remaining 2 arg funcs
-                _ => format!("{}: {:?} ({}) ({})", idx, instr.op, instr.x, instr.y),
+                _ => format!("{}: {} ({}) ({})", idx, instr.op, instr.x, instr.y),
             })
         }
-
-        let block_num = self.block_idx;
 
         // Add block to graph
         self.blocks.push(format!(
             "\tbb{block_num} [shape=record, label=\"<b>BB{block_num}| {{{}}}\"];",
             instructions.join("|"),
+            block_num = block.block_id,
         ));
 
-        // Add edges
+        // Traverse branch
+        if let Some(branch) = &block.branch {
+            self.edges.push(format!(
+                "\tbb{block_num}:s -> bb{next_block_num}:n [label=\"branch\"];",
+                block_num = block.block_id,
+                next_block_num = branch.borrow().block_id
+            ));
+            self.traverse_block(&branch.borrow());
+        }
 
         // Traverse fall through
         if let Some(fall_through) = &block.fall_through {
-            self.block_idx += 1;
             self.edges.push(format!(
-                "\tbb{block_num}:s -> bb{next_block_num}:n;",
-                block_num = block_num,
-                next_block_num = self.block_idx
+                "\tbb{block_num}:s -> bb{next_block_num}:n [label=\"fall-through\"];",
+                block_num = block.block_id,
+                next_block_num = fall_through.borrow().block_id
             ));
             self.traverse_block(&fall_through.borrow());
         }

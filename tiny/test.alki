@@ -6,5 +6,12 @@ var a, b, c, d, e;
     let c <- b;
     let d <- b + c;
     let e <- a + b;
+    if a < 10 then
+        if a < 5 then
+            let a <- a * 2;
+        else
+            let a <- a * 3;
+        fi;
+    fi;
     call OutputNum(a);
 }.

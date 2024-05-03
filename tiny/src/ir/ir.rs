@@ -1,6 +1,9 @@
-#[derive(Debug, Clone)]
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Op {
-    Const, // Do we want this
+    Empty,
+    Const,
 
     Add,
     Sub,
@@ -25,6 +28,34 @@ pub enum Op {
     Read,
     Write,
     WriteNL,
+}
+
+// implement display
+
+impl fmt::Display for Op {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Op::Const => write!(f, "const"),
+            Op::Add => write!(f, "add"),
+            Op::Sub => write!(f, "sub"),
+            Op::Mul => write!(f, "mul"),
+            Op::Div => write!(f, "div"),
+            Op::Cmp => write!(f, "cmp"),
+            Op::Phi => write!(f, "phi"),
+            Op::End => write!(f, "end"),
+            Op::Bra => write!(f, "bra"),
+            Op::Bne => write!(f, "bne"),
+            Op::Beq => write!(f, "beq"),
+            Op::Ble => write!(f, "ble"),
+            Op::Blt => write!(f, "blt"),
+            Op::Bge => write!(f, "bge"),
+            Op::Bgt => write!(f, "bgt"),
+            Op::Read => write!(f, "read"),
+            Op::Write => write!(f, "write"),
+            Op::WriteNL => write!(f, "writeNL"),
+            Op::Empty => write!(f, "\\<empty\\>"),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
