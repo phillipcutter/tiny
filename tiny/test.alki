@@ -12,6 +12,15 @@ var a, b, c, d, e;
         else
             let a <- a * 3;
         fi;
+    else
+        let a <- 5;
+        let a <- a * 4;
+        if b > 2 then
+            let a <- a * 5;
+        else
+            let a <- a * 6;
+        fi;
+        call OutputNum(b);
     fi;
     call OutputNum(a);
 }.

@@ -60,6 +60,7 @@ impl fmt::Display for Op {
 
 #[derive(Debug, Clone)]
 pub struct IR {
+    // TODO this should be refactored to be a single enum
     pub op: Op,
     pub x: i32,
     pub y: i32,

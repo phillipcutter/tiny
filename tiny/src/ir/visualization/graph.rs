@@ -6,6 +6,7 @@ pub struct Graph {
     blocks: Vec<String>,
     edges: Vec<String>,
     blocks_added: HashSet<usize>,
+    edges_added: HashSet<(usize, usize)>,
 }
 
 impl Graph {
@@ -14,6 +15,7 @@ impl Graph {
             blocks: Vec::new(),
             edges: Vec::new(),
             blocks_added: HashSet::new(),
+            edges_added: HashSet::new(),
         }
     }
 
@@ -33,11 +35,11 @@ impl Graph {
                 Op::Empty => format!("{}: {}", idx, instr.op),
                 Op::Read => format!("{}: {}", idx, instr.op),
                 Op::WriteNL => format!("{}: {}", idx, instr.op),
-                Op::Write => format!("{}: {} {}", idx, instr.op, instr.x),
+                Op::Write => format!("{}: {} ({})", idx, instr.op, instr.x),
                 Op::Const => format!("{}: {} #{}", idx, instr.op, instr.x),
                 Op::End => format!("{}: {}", instr.op, idx),
                 // 1 arg funcs
-                Op::Bra => format!("{}: bra {}", idx, instr.x),
+                Op::Bra => format!("{}: bra ({})", idx, instr.x),
                 // Remaining 2 arg funcs
                 _ => format!("{}: {} ({}) ({})", idx, instr.op, instr.x, instr.y),
             })
@@ -52,21 +54,37 @@ impl Graph {
 
         // Traverse branch
         if let Some(branch) = &block.branch {
+            if self
+                .edges_added
+                .contains(&(block.block_id, branch.borrow().block_id))
+            {
+                return;
+            }
             self.edges.push(format!(
                 "\tbb{block_num}:s -> bb{next_block_num}:n [label=\"branch\"];",
                 block_num = block.block_id,
                 next_block_num = branch.borrow().block_id
             ));
+            self.edges_added
+                .insert((block.block_id, branch.borrow().block_id));
             self.traverse_block(&branch.borrow());
         }
 
         // Traverse fall through
         if let Some(fall_through) = &block.fall_through {
+            if self
+                .edges_added
+                .contains(&(block.block_id, fall_through.borrow().block_id))
+            {
+                return;
+            }
             self.edges.push(format!(
                 "\tbb{block_num}:s -> bb{next_block_num}:n [label=\"fall-through\"];",
                 block_num = block.block_id,
                 next_block_num = fall_through.borrow().block_id
             ));
+            self.edges_added
+                .insert((block.block_id, fall_through.borrow().block_id));
             self.traverse_block(&fall_through.borrow());
         }
     }

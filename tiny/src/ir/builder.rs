@@ -6,7 +6,7 @@ use std::{
 
 use crate::parser::{
     node::{Expression, MainFunc, Relation, Statement, Term},
-    token::ExpressionToken,
+    token::{ExpressionToken, RelationToken},
     tokenizer::{INPUT_NUM, OUTPUT_NEWLINE, OUTPUT_NUM},
 };
 
@@ -16,24 +16,9 @@ use super::{
     program_context::ProgramContext,
 };
 
-enum ExpressionResult {
-    // usize is the variable where the expression value is
-    Variable(usize),
-    // usize is the instruction wheter the expression value is calculated
-    Instructions(usize),
-}
-
-impl ExpressionResult {
-    fn val(&self) -> usize {
-        match *self {
-            ExpressionResult::Variable(val) => val,
-            ExpressionResult::Instructions(instr) => instr,
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 enum BlockControlFlow {
+    // TODO we can remove this
     SingleBlock(BlockRef),
     BranchBlocks {
         branch: BlockRef,
@@ -58,32 +43,60 @@ impl IrBuilder {
         relation: &Relation,
         branch_to: usize,
     ) -> usize {
-        // TODO fully implement
-        let val_idx = block.add_instruction(IR {
+        let left_res = self.expression(block, &relation.left);
+        let right_res = self.expression(block, &relation.right);
+
+        // First, emit comparison instruction
+        let cmp_res = block.add_instruction(IR {
             op: Op::Cmp,
-            x: 100,
-            y: 100,
+            x: left_res as i32,
+            y: right_res as i32,
         });
-        block.add_instruction(IR {
-            op: Op::Bge,
-            x: val_idx as i32,
-            y: (branch_to) as i32, // Assume next instr is where we want to branch to
-        })
+
+        // Then, emit branch instruction
+        match relation.op {
+            RelationToken::Equals => block.add_instruction(IR {
+                op: Op::Beq,
+                x: cmp_res as i32,
+                y: branch_to as i32,
+            }),
+            RelationToken::NotEquals => block.add_instruction(IR {
+                op: Op::Bne,
+                x: cmp_res as i32,
+                y: branch_to as i32,
+            }),
+            RelationToken::LessThan => block.add_instruction(IR {
+                op: Op::Bge, // Cmp result is 0 if left >= right
+                x: cmp_res as i32,
+                y: branch_to as i32,
+            }),
+            RelationToken::LessThanEqual => block.add_instruction(IR {
+                op: Op::Bgt, // Cmp result is 0 if left > right
+                x: cmp_res as i32,
+                y: branch_to as i32,
+            }),
+            RelationToken::GreaterThan => block.add_instruction(IR {
+                op: Op::Ble, // Cmp result is 0 if left <= right
+                x: cmp_res as i32,
+                y: branch_to as i32,
+            }),
+            RelationToken::GreaterThanEqual => block.add_instruction(IR {
+                op: Op::Blt, // Cmp result is 0 if left < right
+                x: cmp_res as i32,
+                y: branch_to as i32,
+            }),
+            _ => panic!("Invalid relation operator"),
+        }
     }
 
-    fn expression(
-        &mut self,
-        block: &mut RefMut<BasicBlock>,
-        expr: &Expression,
-    ) -> ExpressionResult {
-        // TODO this can just return usize
+    fn expression(&mut self, block: &mut RefMut<BasicBlock>, expr: &Expression) -> usize {
         match expr {
             Expression::FunCall(ident, arg_exprs) => match *ident {
-                INPUT_NUM => ExpressionResult::Instructions(block.add_instruction(IR {
+                INPUT_NUM => block.add_instruction(IR {
                     op: Op::Read,
                     x: 0,
                     y: 0,
-                })),
+                }),
                 OUTPUT_NUM => {
                     if arg_exprs.len() != 1 {
                         panic!(
@@ -94,29 +107,27 @@ impl IrBuilder {
 
                     let arg_res = self.expression(block, arg_exprs.first().unwrap());
 
-                    ExpressionResult::Instructions(block.add_instruction(IR {
+                    block.add_instruction(IR {
                         op: Op::Write,
-                        x: arg_res.val() as i32,
+                        x: arg_res as i32,
                         y: 0,
-                    }))
+                    })
                 }
-                OUTPUT_NEWLINE => ExpressionResult::Instructions(block.add_instruction(IR {
+                OUTPUT_NEWLINE => block.add_instruction(IR {
                     op: Op::WriteNL,
                     x: 0,
                     y: 0,
-                })),
+                }),
                 _ => panic!("Unknown identifier {:?}", ident),
             },
             Expression::Term(ident) => match ident {
-                Term::Number(num) => ExpressionResult::Variable(self.manager.add_constant(*num)),
-                Term::Identifier(ident) => {
-                    ExpressionResult::Variable(self.manager.get_assignment_panic(*ident))
-                } // ExpressionResult::Variable(*ident),
+                Term::Number(num) => self.manager.add_constant(*num),
+                Term::Identifier(ident) => self.manager.get_assignment_panic(*ident),
             },
             Expression::Expression(left, op, right) => {
-                let left_val = self.expression(block, left).val();
-                let right_val = self.expression(block, right).val();
-                ExpressionResult::Instructions(block.add_instruction(IR {
+                let left_val = self.expression(block, left);
+                let right_val = self.expression(block, right);
+                block.add_instruction(IR {
                     op: match op {
                         ExpressionToken::Times => Op::Mul,
                         ExpressionToken::Add => Op::Add,
@@ -125,7 +136,7 @@ impl IrBuilder {
                     },
                     x: left_val as i32,
                     y: right_val as i32,
-                }))
+                })
             }
             _ => panic!("Unknown expression type {:?}", expr),
         }
@@ -174,7 +185,7 @@ impl IrBuilder {
                 Statement::Assignment(var, expr) => {
                     // Emit expression instructions
                     let expr_result = self.expression(&mut block.borrow_mut(), expr);
-                    self.manager.add_assignment(*var, expr_result.val());
+                    self.manager.add_assignment(*var, expr_result);
                 }
                 Statement::StatementExpr(expr) => {
                     self.expression(&mut block.borrow_mut(), expr);

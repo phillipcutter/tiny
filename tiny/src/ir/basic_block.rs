@@ -132,6 +132,12 @@ impl BlockManager {
     // }
 
     pub fn add_constant(&mut self, val: i32) -> usize {
+        // Check if the constant already exists
+        for (idx, ir) in self.first_block.instructions.iter() {
+            if ir.op == Op::Const && ir.x == val {
+                return *idx;
+            }
+        }
         self.first_block.add_instruction(IR {
             op: Op::Const,
             x: val,
