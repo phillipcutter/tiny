@@ -7,20 +7,25 @@ pub struct Graph {
     edges: Vec<String>,
     blocks_added: HashSet<usize>,
     edges_added: HashSet<(usize, usize)>,
+
+    dom_labels: HashSet<(usize, usize)>,
+    print_dom_labels: bool,
 }
 
 impl Graph {
-    pub fn new() -> Self {
+    pub fn new(print_dom_labels: bool) -> Self {
         Graph {
             blocks: Vec::new(),
             edges: Vec::new(),
             blocks_added: HashSet::new(),
             edges_added: HashSet::new(),
+            dom_labels: HashSet::new(),
+            print_dom_labels,
         }
     }
 
     pub fn load_program(&mut self, program: &ProgramContext) {
-        self.traverse_block(&program.main.first_block);
+        self.traverse_block(&program.main.first_block.borrow());
     }
 
     fn traverse_block(&mut self, block: &BasicBlock) {
@@ -45,12 +50,32 @@ impl Graph {
             })
         }
 
+        let mut block_annotation = "";
+        // If any contain phi instructions, add "join "
+        for (_, instr) in block.instructions.iter() {
+            if instr.op == Op::Phi {
+                block_annotation = "join\\n";
+                break;
+            }
+        }
+
         // Add block to graph
         self.blocks.push(format!(
-            "\tbb{block_num} [shape=record, label=\"<b>BB{block_num}| {{{}}}\"];",
+            "\tbb{block_num} [shape=record, label=\"<b>{block_annotation}BB{block_num}| {{{}}}\"];",
             instructions.join("|"),
+            block_annotation = block_annotation,
             block_num = block.block_id,
         ));
+
+        // Add dom labels (this will traverse prev_block until it is None)
+        let mut prev_block = block.prev_block.clone();
+        while let Some(prev) = prev_block {
+            if (prev.borrow().block_id != 0) {
+                self.dom_labels
+                    .insert((prev.borrow().block_id, block.block_id));
+            }
+            prev_block = prev.borrow().prev_block.clone();
+        }
 
         // Traverse branch
         if let Some(branch) = &block.branch {
@@ -79,9 +104,14 @@ impl Graph {
                 return;
             }
             self.edges.push(format!(
-                "\tbb{block_num}:s -> bb{next_block_num}:n [label=\"fall-through\"];",
+                "\tbb{block_num}:s -> bb{next_block_num}:n {label};",
                 block_num = block.block_id,
-                next_block_num = fall_through.borrow().block_id
+                next_block_num = fall_through.borrow().block_id,
+                label = if block.block_id != 0 {
+                    "[label=\"fall-through\"]"
+                } else {
+                    ""
+                }
             ));
             self.edges_added
                 .insert((block.block_id, fall_through.borrow().block_id));
@@ -94,9 +124,20 @@ impl Graph {
             "digraph G {{
 {}
 {}
+{}
 }}",
             self.blocks.join("\n"),
-            self.edges.join("\n")
+            self.edges.join("\n"),
+            self.dom_labels
+                .iter()
+                .map(|(from, to)| {
+                    format!(
+                        "\tbb{}:b -> bb{}:b [color=blue, style=dotted, label=\"dom\"];",
+                        from, to
+                    )
+                })
+                .collect::<Vec<String>>()
+                .join("\n"),
         )
     }
 }

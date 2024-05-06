@@ -1,10 +1,11 @@
+use core::fmt;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use super::ir::{Op, IR};
 
 pub type BlockRef = Rc<RefCell<BasicBlock>>;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct BasicBlock {
     pub instructions: Vec<(usize, IR)>,
     pub branch: Option<BlockRef>,
@@ -12,10 +13,25 @@ pub struct BasicBlock {
 
     pub manager: Rc<RefCell<InstructionManager>>,
     pub block_id: usize,
+
+    pub assignments: HashMap<u32, u32>,
+    pub prev_block: Option<BlockRef>,
+}
+
+impl fmt::Debug for BasicBlock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BasicBlock")
+            .field("instructions", &self.instructions)
+            .field("branch", &self.branch)
+            .field("fall_through", &self.fall_through)
+            .field("block_id", &self.block_id)
+            .field("var_assignments", &self.assignments)
+            .finish()
+    }
 }
 
 impl BasicBlock {
-    pub fn new(manager: Rc<RefCell<InstructionManager>>) -> Self {
+    pub fn new(manager: Rc<RefCell<InstructionManager>>, prev_block: Option<BlockRef>) -> Self {
         let next_idx = manager.borrow_mut().get_next_instruction_id();
         let block_id = manager.borrow_mut().get_next_block_id();
 
@@ -25,6 +41,8 @@ impl BasicBlock {
             fall_through: None,
             manager,
             block_id,
+            assignments: HashMap::new(),
+            prev_block,
         };
 
         block.instructions.push((
@@ -39,31 +57,74 @@ impl BasicBlock {
         block
     }
 
+    pub fn add_assignment(&mut self, var: usize, val: usize) {
+        self.assignments.insert(var as u32, val as u32);
+    }
+
+    pub fn get_assignment(&self, var: usize) -> Option<usize> {
+        match self.assignments.get(&(var as u32)).map(|val| *val as usize) {
+            Some(v) => Some(v),
+            None => self
+                .prev_block
+                .as_ref()
+                .and_then(|block| block.borrow().get_assignment(var)),
+        }
+    }
+
+    pub fn get_assignment_panic(&self, var: usize) -> usize {
+        self.get_assignment(var).unwrap_or(0)
+    }
+
     pub fn add_instruction(&mut self, ir: IR) -> usize {
         if self.instructions.len() == 1 && self.instructions.first().unwrap().1.op == Op::Empty {
             self.instructions[0] = (self.instructions.first().unwrap().0, ir);
             self.instructions.first().unwrap().0
         } else {
             let next_idx = self.manager.borrow_mut().get_next_instruction_id();
-            self.add_instruction_at_id(ir, next_idx);
-            next_idx
+            let created_id = self.add_instruction_at_id(ir, next_idx);
+
+            if created_id != next_idx {
+                self.manager.borrow_mut().instruction_counter -= 1;
+            }
+            created_id
         }
     }
 
-    pub fn add_instruction_at_id(&mut self, ir: IR, idx: usize) {
-        self.instructions.push((idx, ir));
+    pub fn has_instruction(&self, ir: &IR) -> Option<usize> {
+        self.instructions
+            .iter()
+            .find(|(_, i)| *i == *ir)
+            .map(|(idx, _)| *idx)
+            .or(self
+                .prev_block
+                .as_ref()
+                .and_then(|block| block.borrow().has_instruction(ir)))
     }
 
-    pub fn new_ref(manager: Rc<RefCell<InstructionManager>>) -> Rc<RefCell<Self>> {
-        Rc::new(RefCell::new(BasicBlock::new(manager)))
+    fn add_instruction_at_id(&mut self, ir: IR, idx: usize) -> usize {
+        if self.manager.borrow().is_cse_enabled() {
+            // If instruction already exists in this block, or parent, return the existing instruction ID
+            if let Some(instr_id) = self.has_instruction(&ir) {
+                return instr_id;
+            }
+        }
+        self.instructions.push((idx, ir));
+        idx
+    }
+
+    pub fn new_ref(
+        manager: Rc<RefCell<InstructionManager>>,
+        prev_block: Option<BlockRef>,
+    ) -> Rc<RefCell<Self>> {
+        Rc::new(RefCell::new(BasicBlock::new(manager, prev_block)))
     }
 
     pub fn first_instr_idx(&self) -> usize {
         self.instructions.first().unwrap().0
     }
 
-    pub fn add_block_fall_through(&mut self) -> BlockRef {
-        let block = BasicBlock::new_ref(self.manager.clone());
+    pub fn add_block_fall_through(&mut self, self_ref: BlockRef) -> BlockRef {
+        let block = BasicBlock::new_ref(self.manager.clone(), Some(self_ref));
         self.fall_through = Some(block.clone());
         block
     }
@@ -79,17 +140,10 @@ impl BasicBlock {
 }
 
 #[derive(Debug, Clone)]
-pub struct BlockManager {
-    pub first_block: BasicBlock,
-
-    var_assignments: HashMap<u32, u32>,
-    pub instr_manager: Rc<RefCell<InstructionManager>>,
-}
-
-#[derive(Debug, Clone)]
 pub struct InstructionManager {
     instruction_counter: usize,
     block_counter: usize,
+    enable_cse: bool,
 }
 
 impl InstructionManager {
@@ -99,28 +153,44 @@ impl InstructionManager {
     }
 
     pub fn get_next_block_id(&mut self) -> usize {
+        let id = self.block_counter;
         self.block_counter += 1;
-        self.block_counter
+        id
     }
 
     pub fn get_current_instr_idx(&self) -> usize {
         self.instruction_counter
     }
+
+    pub fn is_cse_enabled(&self) -> bool {
+        self.enable_cse
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BlockManager {
+    pub first_block: BlockRef,
+
+    pub instr_manager: Rc<RefCell<InstructionManager>>,
 }
 
 impl BlockManager {
-    pub fn new() -> BlockManager {
+    pub fn new(enable_cse: bool) -> BlockManager {
         let instr_manager = InstructionManager {
             instruction_counter: 0,
             block_counter: 0,
+            enable_cse,
         };
         let instr_manager_ref = Rc::new(RefCell::new(instr_manager));
 
         let mut manager = BlockManager {
-            first_block: BasicBlock::new(instr_manager_ref.clone()),
-            var_assignments: HashMap::new(),
+            first_block: BasicBlock::new_ref(instr_manager_ref.clone(), None),
             instr_manager: instr_manager_ref,
         };
+
+        // Remove first empty instruction, so it doesn't take instr id 0
+        manager.first_block.borrow_mut().instructions.remove(0);
+        manager.instr_manager.borrow_mut().instruction_counter -= 1;
 
         // manager.constant_block.fall_through = Some(Rc::new(manager.first_block));
 
@@ -133,29 +203,15 @@ impl BlockManager {
 
     pub fn add_constant(&mut self, val: i32) -> usize {
         // Check if the constant already exists
-        for (idx, ir) in self.first_block.instructions.iter() {
+        for (idx, ir) in self.first_block.borrow_mut().instructions.iter() {
             if ir.op == Op::Const && ir.x == val {
                 return *idx;
             }
         }
-        self.first_block.add_instruction(IR {
+        self.first_block.borrow_mut().add_instruction(IR {
             op: Op::Const,
             x: val,
             y: 0,
         })
-    }
-
-    pub fn add_assignment(&mut self, var: usize, val: usize) {
-        self.var_assignments.insert(var as u32, val as u32);
-    }
-
-    pub fn get_assignment(&self, var: usize) -> Option<usize> {
-        self.var_assignments
-            .get(&(var as u32))
-            .map(|val| *val as usize)
-    }
-
-    pub fn get_assignment_panic(&self, var: usize) -> usize {
-        self.get_assignment(var).unwrap()
     }
 }

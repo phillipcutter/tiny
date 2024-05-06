@@ -114,10 +114,10 @@ impl Parser {
 
         let statements = self.statement_list(&[Token::RCurly]);
 
-        dbg!(MainFunc {
+        MainFunc {
             global_vars: vars,
             statements: statements,
-        })
+        }
     }
 
     fn statement_list(&mut self, end_tokens: &[Token]) -> Vec<Statement> {
@@ -179,7 +179,17 @@ impl Parser {
                 }
                 _ => self.error(&format!("Unexpcted token {:?}", t)),
             }
-            self.expect_next_token(Token::Semicolon);
+            // if next token is semicolon, expect, else break
+            if self.tokenizer.preview_next() == Token::Semicolon {
+                self.expect_next_token(Token::Semicolon);
+            } else {
+                // If !end_tokens.contains(&t) then panic
+                t = self.tokenizer.preview_next();
+                if !end_tokens.contains(&t) {
+                    self.error("Multiple statements must be separated by a semicolon");
+                }
+                break;
+            }
             t = self.tokenizer.preview_next();
         }
         statements

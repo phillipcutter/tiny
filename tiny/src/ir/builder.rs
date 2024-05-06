@@ -1,5 +1,6 @@
 use std::{
     cell::{RefCell, RefMut},
+    collections::HashSet,
     mem,
     rc::Rc,
 };
@@ -16,24 +17,14 @@ use super::{
     program_context::ProgramContext,
 };
 
-#[derive(Debug, Clone)]
-enum BlockControlFlow {
-    // TODO we can remove this
-    SingleBlock(BlockRef),
-    BranchBlocks {
-        branch: BlockRef,
-        fall_through: BlockRef,
-    },
-}
-
 pub struct IrBuilder {
     manager: BlockManager,
 }
 
 impl IrBuilder {
-    pub fn new() -> Self {
+    pub fn new(enable_cse: bool) -> Self {
         IrBuilder {
-            manager: BlockManager::new(),
+            manager: BlockManager::new(enable_cse),
         }
     }
 
@@ -122,7 +113,7 @@ impl IrBuilder {
             },
             Expression::Term(ident) => match ident {
                 Term::Number(num) => self.manager.add_constant(*num),
-                Term::Identifier(ident) => self.manager.get_assignment_panic(*ident),
+                Term::Identifier(ident) => block.get_assignment_panic(*ident),
             },
             Expression::Expression(left, op, right) => {
                 let left_val = self.expression(block, left);
@@ -143,33 +134,33 @@ impl IrBuilder {
     }
 
     pub fn build_program_context(&mut self, main: MainFunc) -> ProgramContext {
-        // Add constant #0
-        let const_zero = self.manager.add_constant(0);
+        // // Add constant #0
+        // let const_zero = self.manager.add_constant(0);
+        //
+        // // Populate assignment table from MainFunc var declarations
+        // for var in main.global_vars.iter() {
+        //     self.manager
+        //         .first_block
+        //         .borrow_mut()
+        //         .add_assignment(var.name, const_zero);
+        // }
 
-        // Populate assignment table from MainFunc var declarations
-        for var in main.global_vars.iter() {
-            self.manager.add_assignment(var.name, const_zero);
-        }
-
-        let block = self.manager.first_block.add_block_fall_through();
+        let block = self
+            .manager
+            .first_block
+            .borrow_mut()
+            .add_block_fall_through(self.manager.first_block.clone());
 
         self.add_stmts_to_block(block, &main.statements);
 
-        dbg!(main);
+        let new_manager = BlockManager::new(self.manager.instr_manager.borrow().is_cse_enabled());
 
         ProgramContext {
-            main: mem::replace(&mut self.manager, BlockManager::new()),
+            main: mem::replace(&mut self.manager, new_manager),
         }
     }
 
-    // fn join_flow_into_block(&mut self, block: BlockRef, flow: &BlockControlFlow) {
-    //     // Recursively join flow branches and fall_through into current block
-
-    // }
-
     pub fn add_stmts_to_block(&mut self, mut block: BlockRef, stmts: &Vec<Statement>) -> BlockRef {
-        let mut last_flow = BlockControlFlow::SingleBlock(block.clone());
-
         if stmts.is_empty() {
             // Output single empty IR
             return block;
@@ -177,15 +168,11 @@ impl IrBuilder {
 
         // Add instructions to first block
         for stmt in stmts.iter() {
-            // Join last_flow into current block
-            self.collect_flow(last_flow, &mut block);
-
-            last_flow = BlockControlFlow::SingleBlock(block.clone());
             match stmt {
                 Statement::Assignment(var, expr) => {
                     // Emit expression instructions
                     let expr_result = self.expression(&mut block.borrow_mut(), expr);
-                    self.manager.add_assignment(*var, expr_result);
+                    block.borrow_mut().add_assignment(*var, expr_result);
                 }
                 Statement::StatementExpr(expr) => {
                     self.expression(&mut block.borrow_mut(), expr);
@@ -202,61 +189,82 @@ impl IrBuilder {
                     );
 
                     // Construct then block (fall_through)
-                    let then_block = BasicBlock::new_ref(self.manager.instr_manager.clone());
+                    let then_block = BasicBlock::new_ref(
+                        self.manager.instr_manager.clone(),
+                        Some(block.clone()),
+                    );
                     block.borrow_mut().fall_through = Some(then_block.clone());
 
                     // Output then_stmts in branch block
                     let then_branch = self.add_stmts_to_block(then_block.clone(), then_stmts);
 
                     // Construct else block (branch)
-                    let else_block = BasicBlock::new_ref(self.manager.instr_manager.clone());
+                    let else_block = BasicBlock::new_ref(
+                        self.manager.instr_manager.clone(),
+                        Some(block.clone()),
+                    );
                     block.borrow_mut().branch = Some(else_block.clone());
 
                     let else_branch = self.add_stmts_to_block(else_block.clone(), else_stmts);
 
                     // Update branch instruction to point to then block
-                    let mut block_mut = block.borrow_mut();
-                    let rel_branch_instr = block_mut.get_mut_ir_at_id(rel_branch_instr_id);
-                    rel_branch_instr.y = else_block.borrow().first_instr_idx() as i32;
+                    block.borrow_mut().get_mut_ir_at_id(rel_branch_instr_id).y =
+                        else_block.borrow().first_instr_idx() as i32;
 
                     // Branch side needs a new bra instruction pointing to "next" block
                     // "next" block could be end of program or new block
                     // so, update last_flow and let loop handle or return
 
                     // Update return state if this is last instruction
-                    last_flow = BlockControlFlow::BranchBlocks {
-                        branch: else_branch,
-                        fall_through: then_branch,
-                    };
-
-                    println!("created branches");
-                    dbg!(last_flow.clone());
+                    self.collect_flow(else_branch, then_branch, &mut block);
                 }
                 _ => panic!("Unknown statement type {:?}", stmt),
             }
         }
 
-        self.collect_flow(last_flow, &mut block);
-
-        block.clone()
+        block
     }
 
-    fn collect_flow(&mut self, last_flow: BlockControlFlow, block: &mut Rc<RefCell<BasicBlock>>) {
-        if let BlockControlFlow::BranchBlocks {
-            branch,
-            fall_through,
-        } = last_flow
-        {
-            *block = BasicBlock::new_ref(self.manager.instr_manager.clone());
+    fn collect_flow(&mut self, branch: BlockRef, fall_through: BlockRef, block: &mut BlockRef) {
+        *block = BasicBlock::new_ref(self.manager.instr_manager.clone(), Some(block.clone()));
 
-            branch.borrow_mut().fall_through = Some((*block).clone());
+        // Join assignment tables
+        let mut join_assignments: HashSet<(usize, usize, usize)> = HashSet::new();
 
-            fall_through.borrow_mut().add_instruction(IR {
-                op: Op::Bra,
-                x: block.borrow().first_instr_idx() as i32,
-                y: 0,
-            });
-            fall_through.borrow_mut().branch = Some((*block).clone());
+        for (var, val) in branch.borrow().assignments.iter() {
+            join_assignments.insert((
+                *var as usize,
+                fall_through.borrow().get_assignment_panic(*var as usize),
+                *val as usize,
+            ));
         }
+
+        for (var, val) in fall_through.borrow().assignments.iter() {
+            join_assignments.insert((
+                *var as usize,
+                *val as usize,
+                branch.borrow().get_assignment_panic(*var as usize),
+            ));
+        }
+
+        // Insert phi statements
+        for (var, val1, val2) in join_assignments.iter() {
+            let phi = block.borrow_mut().add_instruction(IR {
+                op: Op::Phi,
+                x: (*val1) as i32,
+                y: (*val2) as i32,
+            });
+            // Add new assignment to block
+            block.borrow_mut().add_assignment(*var as usize, phi);
+        }
+
+        branch.borrow_mut().fall_through = Some((*block).clone());
+
+        fall_through.borrow_mut().add_instruction(IR {
+            op: Op::Bra,
+            x: block.borrow().first_instr_idx() as i32,
+            y: 0,
+        });
+        fall_through.borrow_mut().branch = Some((*block).clone());
     }
 }

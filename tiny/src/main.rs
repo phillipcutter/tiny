@@ -6,21 +6,28 @@ use crate::{
 mod ir;
 mod parser;
 
+static PRINT_DOM_LABELS: bool = true;
+static COMPILER_CSE: bool = true;
+
 fn main() {
-    println!("alki v0.01 by Phillip Cutter");
+    println!("tiny compiler v0.01 by Phillip Cutter");
     println!("");
-    let reader = FileReader::new("./test.alki".into());
+    let reader = FileReader::new("./test.tiny".into());
     let tokenizer = Tokenizer::new(reader);
     let mut parser = Parser::new(tokenizer);
 
     let main = parser.computation();
 
-    let mut builder = IrBuilder::new();
+    println!("\nMain func AST:");
+    dbg!(main.clone());
+
+    let mut builder = IrBuilder::new(COMPILER_CSE);
 
     let ctx = builder.build_program_context(main);
-    // dbg!(ctx);
+    println!("\nIR program context:");
+    dbg!(ctx.clone());
 
-    let mut graph = Graph::new();
+    let mut graph = Graph::new(PRINT_DOM_LABELS);
 
     dbg!(&ctx);
 
@@ -28,6 +35,7 @@ fn main() {
 
     let res = graph.build();
 
+    println!("\nGraph:");
     println!("{}", res);
 
     // Write to file
