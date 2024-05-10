@@ -103,11 +103,12 @@ impl Graph {
             {
                 return;
             }
+
             self.edges.push(format!(
                 "\tbb{block_num}:s -> bb{next_block_num}:n {label};",
                 block_num = block.block_id,
                 next_block_num = fall_through.borrow().block_id,
-                label = if block.block_id != 0 {
+                label = if block.branch.is_some() {
                     "[label=\"fall-through\"]"
                 } else {
                     ""

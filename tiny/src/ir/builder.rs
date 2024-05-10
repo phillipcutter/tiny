@@ -209,14 +209,48 @@ impl IrBuilder {
 
                     // Update branch instruction to point to then block
                     block.borrow_mut().get_mut_ir_at_id(rel_branch_instr_id).y =
-                        else_block.borrow().first_instr_idx() as i32;
+                        else_block.borrow().first_instr_id() as i32;
 
                     // Branch side needs a new bra instruction pointing to "next" block
                     // "next" block could be end of program or new block
                     // so, update last_flow and let loop handle or return
 
                     // Update return state if this is last instruction
-                    self.collect_flow(else_branch, then_branch, &mut block);
+                    self.collect_if_else_branches(else_branch, then_branch, &mut block);
+                }
+                Statement::WhileStatement(rel, stmts) => {
+                    // Generate new fall-through "header" block
+                    let header_block = block.borrow_mut().add_block_fall_through(block.clone());
+
+                    // Output Phi functions for all variables currently defined
+                    for (var, val) in block.borrow().iter_all_assignments() {
+                        let new_var_val = header_block.borrow_mut().add_instruction(IR {
+                            op: Op::Phi,
+                            x: val as i32,
+                            y: val as i32,
+                        });
+                        header_block
+                            .borrow_mut()
+                            .add_assignment(var as usize, new_var_val);
+                    }
+
+                    // Output relation
+                    let rel_branch_instr_id = self.relation(
+                        &mut header_block.borrow_mut(),
+                        rel,
+                        0, // Will be updated later once branch block is created
+                    );
+
+                    // Create new fall-through block with stmts, insert stmts
+                    let body_block = header_block
+                        .borrow_mut()
+                        .add_block_fall_through(header_block.clone());
+
+                    self.add_stmts_to_block(body_block.clone(), stmts);
+
+                    // Update new block's bra instr to point to header
+                    // Merge and update phi functions
+                    self.collect_loop_branches(header_block, body_block, &mut block);
                 }
                 _ => panic!("Unknown statement type {:?}", stmt),
             }
@@ -225,12 +259,143 @@ impl IrBuilder {
         block
     }
 
-    fn collect_flow(&mut self, branch: BlockRef, fall_through: BlockRef, block: &mut BlockRef) {
+    fn collect_loop_branches(
+        &mut self,
+        header_block: BlockRef,
+        body_block: BlockRef,
+        block: &mut BlockRef,
+    ) {
+        // The header_block will already have Phi statements for every variable, so update those with assignments from body_block
+        // We also need add a bra instruction at the end of body_block pointing to the start of header_block
+        // Lastly, create a new block and update header_block's last branch instruction to point to the new block, which will continue the program
+
+        let all_body_assignments = body_block
+            .borrow()
+            .get_assignments_up_to(header_block.borrow().block_id);
+        // Update Phi instructions
+        for (var, val) in all_body_assignments {
+            // Update phi instruction, if any
+            // Note: This could and should be improved with a map or array, rather than iterating over the array
+            let original_var_val = header_block.borrow().get_assignment_panic(var as usize);
+            dbg!(original_var_val);
+            header_block
+                .borrow_mut()
+                .instructions
+                .iter_mut()
+                .for_each(|(id, instr)| {
+                    dbg!(instr.clone());
+                    if instr.op == Op::Phi && *id == original_var_val {
+                        instr.y = val as i32;
+                    }
+                });
+        }
+
+        // Create bra instruction at the end of body_block
+        body_block.borrow_mut().add_instruction(IR {
+            op: Op::Bra,
+            x: header_block.borrow().first_instr_id() as i32,
+            y: 0,
+        });
+        body_block.borrow_mut().branch = Some(header_block.clone());
+
+        // Create new block for rest of program, update header_block branch
+        *block = BasicBlock::new_ref(
+            self.manager.instr_manager.clone(),
+            Some(header_block.clone()),
+        );
+
+        // Update branch
+        header_block
+            .borrow_mut()
+            .instructions
+            .last_mut()
+            .unwrap()
+            .1
+            .y = block.borrow().first_instr_id() as i32;
+        header_block.borrow_mut().branch = Some(block.clone());
+
+        // Find Phi functions to delete
+        let mut phis_to_remove = Vec::new();
+        for (idx, (id, ir)) in header_block
+            .borrow_mut()
+            .instructions
+            .iter_mut()
+            .enumerate()
+        {
+            if ir.op == Op::Phi && ir.x == ir.y {
+                // No-op phi function
+                phis_to_remove.push(idx);
+            }
+        }
+
+        // For each Phi to remove, remove from list and update statement IDs
+        for idx in phis_to_remove.iter() {
+            // Remove from instructions
+            let (id, ir) = header_block.borrow_mut().instructions.remove(*idx);
+            dbg!(id);
+
+            // Revert assignment to value before Phi function
+            let mut assignments_to_update = HashSet::new();
+            header_block
+                .borrow()
+                .assignments
+                .iter()
+                .for_each(|(var, val)| {
+                    if *val == id as u32 {
+                        assignments_to_update.insert(*var);
+                    }
+                });
+            assignments_to_update.iter().for_each(|var| {
+                header_block
+                    .borrow_mut()
+                    .add_assignment((*var) as usize, ir.x as usize);
+            });
+
+            // Reduce statement IDs for current block and fall-through block recursively
+            self.decrement_stmt_ids_in_block(self.manager.first_block.clone(), id);
+            self.decrement_stmt_ids_starting_at_block(header_block.clone(), id);
+            self.manager.instr_manager.borrow_mut().instruction_counter -= 1;
+        }
+    }
+
+    fn decrement_stmt_ids_starting_at_block(&mut self, block: BlockRef, id_threshold: usize) {
+        self.decrement_stmt_ids_in_block(block.clone(), id_threshold);
+
+        if let Some(branch) = block.borrow().branch.clone() {
+            self.decrement_stmt_ids_in_block(branch, id_threshold)
+        }
+
+        if let Some(fall) = block.borrow().fall_through.clone() {
+            self.decrement_stmt_ids_in_block(fall, id_threshold)
+        }
+    }
+
+    fn decrement_stmt_ids_in_block(&mut self, block: BlockRef, id_threshold: usize) {
+        for (id, instr) in block.borrow_mut().instructions.iter_mut() {
+            if *id > id_threshold {
+                *id -= 1;
+            }
+            if instr.y > id_threshold as i32 {
+                instr.y -= 1;
+            }
+            if instr.x > id_threshold as i32 {
+                instr.x -= 1;
+            }
+        }
+    }
+
+    fn collect_if_else_branches(
+        &mut self,
+        branch: BlockRef,
+        fall_through: BlockRef,
+        block: &mut BlockRef,
+    ) {
         *block = BasicBlock::new_ref(self.manager.instr_manager.clone(), Some(block.clone()));
 
         // Join assignment tables
         let mut join_assignments: HashSet<(usize, usize, usize)> = HashSet::new();
 
+        // TODO do these need to be get_assignments_up_to as well, similar for for loop code?
         for (var, val) in branch.borrow().assignments.iter() {
             join_assignments.insert((
                 *var as usize,
@@ -262,7 +427,7 @@ impl IrBuilder {
 
         fall_through.borrow_mut().add_instruction(IR {
             op: Op::Bra,
-            x: block.borrow().first_instr_idx() as i32,
+            x: block.borrow().first_instr_id() as i32,
             y: 0,
         });
         fall_through.borrow_mut().branch = Some((*block).clone());

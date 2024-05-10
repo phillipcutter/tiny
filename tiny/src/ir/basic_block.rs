@@ -19,11 +19,24 @@ pub struct BasicBlock {
 }
 
 impl fmt::Debug for BasicBlock {
+    // match &self.branch {
+    //     Some(b) => b.borrow().block_id,
+    //     None() => "none",
+    // }
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let branch = match &self.branch {
+            Some(b) => format!("block {}", b.borrow().block_id),
+            None => "none".to_string(),
+        };
+        let fall_through = match &self.fall_through {
+            Some(b) => format!("block {}", b.borrow().block_id),
+            None => "none".to_string(),
+        };
+
         f.debug_struct("BasicBlock")
             .field("instructions", &self.instructions)
-            .field("branch", &self.branch)
-            .field("fall_through", &self.fall_through)
+            .field("branch", &branch)
+            .field("fall_through", &fall_through)
             .field("block_id", &self.block_id)
             .field("var_assignments", &self.assignments)
             .finish()
@@ -75,6 +88,32 @@ impl BasicBlock {
         self.get_assignment(var).unwrap_or(0)
     }
 
+    pub fn get_assignments_up_to(&self, block_id: usize) -> HashMap<u32, u32> {
+        if self.block_id == block_id {
+            return HashMap::new();
+        }
+
+        let mut assignments = HashMap::new();
+        if let Some(prev_block) = &self.prev_block {
+            assignments.extend(prev_block.borrow().get_assignments_up_to(block_id));
+        }
+
+        assignments.extend(self.assignments.clone());
+
+        assignments
+    }
+
+    pub fn iter_all_assignments(&self) -> HashMap<u32, u32> {
+        let mut assignments = HashMap::new();
+        if let Some(prev_block) = &self.prev_block {
+            assignments.extend(prev_block.borrow().iter_all_assignments());
+        }
+
+        assignments.extend(self.assignments.clone());
+
+        assignments
+    }
+
     pub fn add_instruction(&mut self, ir: IR) -> usize {
         if self.instructions.len() == 1 && self.instructions.first().unwrap().1.op == Op::Empty {
             self.instructions[0] = (self.instructions.first().unwrap().0, ir);
@@ -119,7 +158,7 @@ impl BasicBlock {
         Rc::new(RefCell::new(BasicBlock::new(manager, prev_block)))
     }
 
-    pub fn first_instr_idx(&self) -> usize {
+    pub fn first_instr_id(&self) -> usize {
         self.instructions.first().unwrap().0
     }
 
@@ -141,7 +180,7 @@ impl BasicBlock {
 
 #[derive(Debug, Clone)]
 pub struct InstructionManager {
-    instruction_counter: usize,
+    pub instruction_counter: usize,
     block_counter: usize,
     enable_cse: bool,
 }

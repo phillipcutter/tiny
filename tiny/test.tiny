@@ -1,15 +1,10 @@
 main
-var a, b, c, d, e; {
+var a; {
+    let a <- 2;
     let a <- call InputNum();
-    let b <- a;
-    let c <- b;
-    let d <- b + c;
-    let e <- a + b;
-    if a < 0 then
-        let d <- d + e;
-        let a <- d
-    else
-        let d <- e
-    fi;
-    call OutputNum(a)
+    while a > 0 do
+        let a <- a - 1;
+    od;
+    call OutputNum(a);
+    call OutputNum(2);
 }.

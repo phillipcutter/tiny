@@ -19,24 +19,24 @@ fn main() {
     let main = parser.computation();
 
     println!("\nMain func AST:");
-    dbg!(main.clone());
+    // dbg!(main.clone());
 
     let mut builder = IrBuilder::new(COMPILER_CSE);
 
     let ctx = builder.build_program_context(main);
-    println!("\nIR program context:");
-    dbg!(ctx.clone());
+    // println!("\nIR program context:");
+    // dbg!(ctx.clone());
 
     let mut graph = Graph::new(PRINT_DOM_LABELS);
 
-    dbg!(&ctx);
+    // dbg!(&ctx);
 
     graph.load_program(&ctx);
 
     let res = graph.build();
 
-    println!("\nGraph:");
-    println!("{}", res);
+    // println!("\nGraph:");
+    // println!("{}", res);
 
     // Write to file
     use std::fs::File;
