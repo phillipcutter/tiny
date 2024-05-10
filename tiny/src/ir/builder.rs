@@ -1,6 +1,6 @@
 use std::{
     cell::{RefCell, RefMut},
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     mem,
     rc::Rc,
 };
@@ -19,13 +19,25 @@ use super::{
 
 pub struct IrBuilder {
     manager: BlockManager,
+    ident_to_var: HashMap<usize, String>,
 }
 
 impl IrBuilder {
-    pub fn new(enable_cse: bool) -> Self {
+    pub fn new(enable_cse: bool, var_to_ident: Option<HashMap<String, usize>>) -> Self {
         IrBuilder {
             manager: BlockManager::new(enable_cse),
+            ident_to_var: match var_to_ident {
+                Some(map) => map.iter().map(|(k, v)| (*v, k.clone())).collect(),
+                None => HashMap::new(),
+            },
         }
+    }
+
+    fn get_var_name(&self, ident: usize) -> String {
+        self.ident_to_var
+            .get(&ident)
+            .unwrap_or(&format!("{}", ident))
+            .clone()
     }
 
     fn relation(
@@ -207,16 +219,25 @@ impl IrBuilder {
 
                     let else_branch = self.add_stmts_to_block(else_block.clone(), else_stmts);
 
-                    // Update branch instruction to point to then block
-                    block.borrow_mut().get_mut_ir_at_id(rel_branch_instr_id).y =
-                        else_block.borrow().first_instr_id() as i32;
-
                     // Branch side needs a new bra instruction pointing to "next" block
                     // "next" block could be end of program or new block
                     // so, update last_flow and let loop handle or return
 
+                    let prev_block = block.clone();
+
                     // Update return state if this is last instruction
-                    self.collect_if_else_branches(else_branch, then_branch, &mut block);
+                    self.collect_if_else_branches(else_branch.clone(), then_branch, &mut block);
+
+                    // Add empty instruction if else_stmts is empty
+                    if else_branch.borrow().instructions.is_empty() {
+                        else_block.borrow_mut().add_empty_instruction();
+                    }
+
+                    // Update branch instruction to point to then block
+                    prev_block
+                        .borrow_mut()
+                        .get_mut_ir_at_id(rel_branch_instr_id)
+                        .y = else_block.borrow().first_instr_id() as i32;
                 }
                 Statement::WhileStatement(rel, stmts) => {
                     // Generate new fall-through "header" block
@@ -308,16 +329,6 @@ impl IrBuilder {
             Some(header_block.clone()),
         );
 
-        // Update branch
-        header_block
-            .borrow_mut()
-            .instructions
-            .last_mut()
-            .unwrap()
-            .1
-            .y = block.borrow().first_instr_id() as i32;
-        header_block.borrow_mut().branch = Some(block.clone());
-
         // Find Phi functions to delete
         let mut phis_to_remove = Vec::new();
         for (idx, (id, ir)) in header_block
@@ -336,6 +347,16 @@ impl IrBuilder {
         for idx in phis_to_remove.iter() {
             self.remove_instr_at_idx(header_block.clone(), *idx);
         }
+
+        // Update branch
+        header_block
+            .borrow_mut()
+            .instructions
+            .last_mut()
+            .unwrap()
+            .1
+            .y = block.borrow_mut().add_empty_instruction() as i32;
+        header_block.borrow_mut().branch = Some(block.clone());
     }
 
     fn decrement_stmt_ids_starting_at_block(
@@ -343,15 +364,31 @@ impl IrBuilder {
         block: BlockRef,
         id_threshold: i32,
         to: i32,
+        seen_block_ids: &mut HashSet<usize>,
     ) {
-        self.decrement_stmt_ids_in_block(block.clone(), id_threshold, to);
-
-        if let Some(branch) = block.borrow().branch.clone() {
-            self.decrement_stmt_ids_in_block(branch, id_threshold, to)
+        if seen_block_ids.contains(&block.borrow().block_id) {
+            return;
         }
 
+        self.decrement_stmt_ids_in_block(block.clone(), id_threshold, to);
+        seen_block_ids.insert(block.borrow().block_id);
+
+        let mut branch_block = None;
+        if let Some(branch) = block.borrow().branch.clone() {
+            branch_block = Some(branch.clone());
+        }
+
+        let mut fall_through = None;
         if let Some(fall) = block.borrow().fall_through.clone() {
-            self.decrement_stmt_ids_in_block(fall, id_threshold, to)
+            fall_through = Some(fall.clone());
+        }
+
+        if let Some(branch) = branch_block {
+            self.decrement_stmt_ids_starting_at_block(branch, id_threshold, to, seen_block_ids);
+        }
+
+        if let Some(fall) = fall_through {
+            self.decrement_stmt_ids_starting_at_block(fall, id_threshold, to, seen_block_ids);
         }
     }
 
@@ -398,16 +435,6 @@ impl IrBuilder {
         // Deduplicate instructions
         let mut duplicated = HashSet::new();
 
-        // dbg!(block_mut.clone());
-        // if let Some(prev) = block_mut.prev_block.clone() {
-        //     dbg!(prev.borrow());
-
-        //     if let Some(prev) = prev.borrow().prev_block.clone() {
-        //         dbg!(prev.borrow());
-        //     }
-        // }
-
-        // Get mutable ref to parent
         {
             let mut block_mut = block.borrow_mut();
             if let Some(parent) = block_mut.prev_block.clone() {
@@ -420,7 +447,6 @@ impl IrBuilder {
                 }
             }
         }
-        dbg!(duplicated.clone());
 
         // Remove duplicated instructions
         for idx in duplicated {
@@ -444,7 +470,12 @@ impl IrBuilder {
         });
 
         self.decrement_stmt_ids_in_block(self.manager.first_block.clone(), id as i32, ir.x);
-        self.decrement_stmt_ids_starting_at_block(block.clone(), id as i32, ir.x);
+        self.decrement_stmt_ids_starting_at_block(
+            block.clone(),
+            id as i32,
+            ir.x,
+            &mut HashSet::new(),
+        );
         self.manager.instr_manager.borrow_mut().instruction_counter -= 1;
         (id, ir)
     }

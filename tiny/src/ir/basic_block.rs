@@ -59,7 +59,7 @@ impl fmt::Debug for BasicBlock {
 
 impl BasicBlock {
     pub fn new(manager: Rc<RefCell<InstructionManager>>, prev_block: Option<BlockRef>) -> Self {
-        let next_idx = manager.borrow_mut().get_next_instruction_id();
+        // let next_idx = manager.borrow_mut().get_next_instruction_id();
         let block_id = manager.borrow_mut().get_next_block_id();
 
         let mut block = BasicBlock {
@@ -72,14 +72,14 @@ impl BasicBlock {
             prev_block,
         };
 
-        block.instructions.push((
-            next_idx,
-            IR {
-                op: Op::Empty,
-                x: 0,
-                y: 0,
-            },
-        ));
+        // block.instructions.push((
+        //     next_idx,
+        //     IR {
+        //         op: Op::Empty,
+        //         x: 0,
+        //         y: 0,
+        //     },
+        // ));
 
         block
     }
@@ -130,6 +130,17 @@ impl BasicBlock {
 
     pub fn add_instruction(&mut self, ir: IR) -> usize {
         self.add_instruction_with_cse(ir, true)
+    }
+
+    pub fn add_empty_instruction(&mut self) -> usize {
+        self.add_instruction_with_cse(
+            IR {
+                op: Op::Empty,
+                x: 0,
+                y: 0,
+            },
+            false,
+        )
     }
 
     pub fn add_instruction_with_cse(&mut self, ir: IR, deduplicate: bool) -> usize {
@@ -192,6 +203,7 @@ impl BasicBlock {
     }
 
     pub fn get_mut_ir_at_id(&mut self, idx: usize) -> &mut IR {
+        dbg!(&self.instructions);
         &mut self
             .instructions
             .iter_mut()
@@ -251,8 +263,8 @@ impl BlockManager {
         };
 
         // Remove first empty instruction, so it doesn't take instr id 0
-        manager.first_block.borrow_mut().instructions.remove(0);
-        manager.instr_manager.borrow_mut().instruction_counter -= 1;
+        // manager.first_block.borrow_mut().instructions.remove(0);
+        // manager.instr_manager.borrow_mut().instruction_counter -= 1;
 
         // manager.constant_block.fall_through = Some(Rc::new(manager.first_block));
 

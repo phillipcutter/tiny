@@ -12,7 +12,7 @@ pub struct Tokenizer {
     next: Option<Token>,
     pub last_tok_start: usize,
     pub last_tok_end: usize,
-    ident_table: HashMap<String, usize>,
+    pub ident_table: HashMap<String, usize>,
 }
 
 fn is_whitespace(c: char) -> bool {
