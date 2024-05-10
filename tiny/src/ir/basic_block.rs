@@ -25,11 +25,24 @@ impl fmt::Debug for BasicBlock {
     // }
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let branch = match &self.branch {
-            Some(b) => format!("block {}", b.borrow().block_id),
+            Some(b) => format!(
+                "block {}",
+                b.try_borrow().map(|b| b.block_id).unwrap_or(0) as i32
+            ),
             None => "none".to_string(),
         };
         let fall_through = match &self.fall_through {
-            Some(b) => format!("block {}", b.borrow().block_id),
+            Some(b) => format!(
+                "block {}",
+                b.try_borrow().map(|b| b.block_id).unwrap_or(0) as i32
+            ),
+            None => "none".to_string(),
+        };
+        let prev_block = match &self.prev_block {
+            Some(b) => format!(
+                "block {}",
+                b.try_borrow().map(|b| b.block_id).unwrap_or(0) as i32
+            ),
             None => "none".to_string(),
         };
 
@@ -38,6 +51,7 @@ impl fmt::Debug for BasicBlock {
             .field("branch", &branch)
             .field("fall_through", &fall_through)
             .field("block_id", &self.block_id)
+            .field("prev_block", &prev_block)
             .field("var_assignments", &self.assignments)
             .finish()
     }
@@ -115,12 +129,21 @@ impl BasicBlock {
     }
 
     pub fn add_instruction(&mut self, ir: IR) -> usize {
+        self.add_instruction_with_cse(ir, true)
+    }
+
+    pub fn add_instruction_with_cse(&mut self, ir: IR, deduplicate: bool) -> usize {
         if self.instructions.len() == 1 && self.instructions.first().unwrap().1.op == Op::Empty {
+            if self.manager.borrow().is_cse_enabled() && deduplicate {
+                if let Some(instr_id) = self.has_instruction(&ir) {
+                    return instr_id;
+                }
+            }
             self.instructions[0] = (self.instructions.first().unwrap().0, ir);
             self.instructions.first().unwrap().0
         } else {
             let next_idx = self.manager.borrow_mut().get_next_instruction_id();
-            let created_id = self.add_instruction_at_id(ir, next_idx);
+            let created_id = self.add_instruction_at_id(ir, next_idx, deduplicate);
 
             if created_id != next_idx {
                 self.manager.borrow_mut().instruction_counter -= 1;
@@ -129,19 +152,8 @@ impl BasicBlock {
         }
     }
 
-    pub fn has_instruction(&self, ir: &IR) -> Option<usize> {
-        self.instructions
-            .iter()
-            .find(|(_, i)| *i == *ir)
-            .map(|(idx, _)| *idx)
-            .or(self
-                .prev_block
-                .as_ref()
-                .and_then(|block| block.borrow().has_instruction(ir)))
-    }
-
-    fn add_instruction_at_id(&mut self, ir: IR, idx: usize) -> usize {
-        if self.manager.borrow().is_cse_enabled() {
+    fn add_instruction_at_id(&mut self, ir: IR, idx: usize, deduplicate: bool) -> usize {
+        if self.manager.borrow().is_cse_enabled() && deduplicate {
             // If instruction already exists in this block, or parent, return the existing instruction ID
             if let Some(instr_id) = self.has_instruction(&ir) {
                 return instr_id;
@@ -149,6 +161,17 @@ impl BasicBlock {
         }
         self.instructions.push((idx, ir));
         idx
+    }
+
+    pub fn has_instruction(&self, ir: &IR) -> Option<usize> {
+        self.instructions
+            .iter()
+            .find(|(_, i)| i.op == ir.op && i.x == ir.x && i.y == ir.y)
+            .map(|(idx, _)| *idx)
+            .or(self
+                .prev_block
+                .as_ref()
+                .and_then(|block| block.borrow().has_instruction(ir)))
     }
 
     pub fn new_ref(

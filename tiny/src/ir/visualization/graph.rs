@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 
-use crate::ir::{basic_block::BasicBlock, ir::Op, program_context::ProgramContext};
+use crate::{
+    ir::{basic_block::BasicBlock, ir::Op, program_context::ProgramContext},
+    parser::tokenizer::Tokenizer,
+};
 
 pub struct Graph {
     blocks: Vec<String>,
@@ -10,10 +13,12 @@ pub struct Graph {
 
     dom_labels: HashSet<(usize, usize)>,
     print_dom_labels: bool,
+
+    tokenizer: Option<Tokenizer>,
 }
 
 impl Graph {
-    pub fn new(print_dom_labels: bool) -> Self {
+    pub fn new(print_dom_labels: bool, tokenizer: Option<Tokenizer>) -> Self {
         Graph {
             blocks: Vec::new(),
             edges: Vec::new(),
@@ -21,6 +26,7 @@ impl Graph {
             edges_added: HashSet::new(),
             dom_labels: HashSet::new(),
             print_dom_labels,
+            tokenizer,
         }
     }
 
@@ -43,6 +49,25 @@ impl Graph {
                 Op::Write => format!("{}: {} ({})", idx, instr.op, instr.x),
                 Op::Const => format!("{}: {} #{}", idx, instr.op, instr.x),
                 Op::End => format!("{}: {}", instr.op, idx),
+                Op::Phi => match &self.tokenizer {
+                    Some(tokenizer) => {
+                        let mut vars = Vec::new();
+                        for (var, val) in block.assignments.iter() {
+                            if *val == (*idx) as u32 {
+                                vars.push(tokenizer.get_ident(*var as usize));
+                            }
+                        }
+                        format!(
+                            "{}: ({}) {} {} {} ",
+                            idx,
+                            vars.join(", "),
+                            instr.op,
+                            instr.x,
+                            instr.y
+                        )
+                    }
+                    None => format!("{}: {} ({}) ({})", idx, instr.op, instr.x, instr.y),
+                },
                 // 1 arg funcs
                 Op::Bra => format!("{}: bra ({})", idx, instr.x),
                 // Remaining 2 arg funcs
@@ -86,7 +111,7 @@ impl Graph {
                 return;
             }
             self.edges.push(format!(
-                "\tbb{block_num}:s -> bb{next_block_num}:n [label=\"branch\"];",
+                "\tbb{block_num}:s -> bb{next_block_num}:n [color=red, label=\"branch\"];",
                 block_num = block.block_id,
                 next_block_num = branch.borrow().block_id
             ));
@@ -109,7 +134,7 @@ impl Graph {
                 block_num = block.block_id,
                 next_block_num = fall_through.borrow().block_id,
                 label = if block.branch.is_some() {
-                    "[label=\"fall-through\"]"
+                    "[color=green, label=\"fall-through\"]"
                 } else {
                     ""
                 }
@@ -129,16 +154,20 @@ impl Graph {
 }}",
             self.blocks.join("\n"),
             self.edges.join("\n"),
-            self.dom_labels
-                .iter()
-                .map(|(from, to)| {
-                    format!(
-                        "\tbb{}:b -> bb{}:b [color=blue, style=dotted, label=\"dom\"];",
-                        from, to
-                    )
-                })
-                .collect::<Vec<String>>()
-                .join("\n"),
+            if self.print_dom_labels {
+                self.dom_labels
+                    .iter()
+                    .map(|(from, to)| {
+                        format!(
+                            "\tbb{}:b -> bb{}:b [color=blue, style=dotted, label=\"dom\"];",
+                            from, to
+                        )
+                    })
+                    .collect::<Vec<String>>()
+                    .join("\n")
+            } else {
+                "".to_string()
+            },
         )
     }
 }

@@ -59,7 +59,7 @@ pub enum RelationToken {
     GreaterThanEqual, // >=
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExpressionToken {
     Times,    // *
     Divide,   // /

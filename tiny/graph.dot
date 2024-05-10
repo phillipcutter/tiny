@@ -1,18 +1,22 @@
 digraph G {
-	bb0 [shape=record, label="<b>BB0| {2: const #2|4: const #0|8: const #1}"];
+	bb0 [shape=record, label="<b>BB0| {2: const #0|7: const #10|11: const #1}"];
 	bb1 [shape=record, label="<b>BB1| {1: read}"];
-	bb2 [shape=record, label="<b>join\nBB2| {3: phi (1) (7)|5: cmp (3) (4)|6: bge (5) (10)}"];
-	bb4 [shape=record, label="<b>BB4| {10: write (3)|11: write (2)}"];
-	bb3 [shape=record, label="<b>BB3| {7: sub (3) (8)|9: bra (3)}"];
-	bb2 [shape=record, label="<b>join\nBB2| {3: phi (1) (7)|5: cmp (3) (4)|6: bge (5) (10)}"];
+	bb2 [shape=record, label="<b>join\nBB2| {3: (i) phi 1 10 |4: (x) phi 2 13 |5: (y) phi 2 14 |6: (j) phi 1 15 |8: cmp (4) (7)|9: bge (8) (22)}"];
+	bb7 [shape=record, label="<b>BB7| {22: write (4)}"];
+	bb3 [shape=record, label="<b>BB3| {10: add (3) (11)|12: add (6) (11)}"];
+	bb4 [shape=record, label="<b>join\nBB4| {13: (x) phi 10 18 |14: (y) phi 12 19 |15: (j) phi 6 18 |16: cmp (15) (7)|17: bge (17) (22)}"];
+	bb6 [shape=record, label="<b>BB6| {21: bra (3)}"];
+	bb2 [shape=record, label="<b>join\nBB2| {3: (i) phi 1 10 |4: (x) phi 2 13 |5: (y) phi 2 14 |6: (j) phi 1 15 |8: cmp (4) (7)|9: bge (8) (22)}"];
+	bb5 [shape=record, label="<b>BB5| {18: add (15) (11)|19: add (10) (11)|20: bra (13)}"];
+	bb4 [shape=record, label="<b>join\nBB4| {13: (x) phi 10 18 |14: (y) phi 12 19 |15: (j) phi 6 18 |16: cmp (15) (7)|17: bge (17) (22)}"];
 	bb0:s -> bb1:n ;
 	bb1:s -> bb2:n ;
-	bb2:s -> bb4:n [label="branch"];
-	bb2:s -> bb3:n [label="fall-through"];
-	bb3:s -> bb2:n [label="branch"];
-	bb2:b -> bb4:b [color=blue, style=dotted, label="dom"];
-	bb1:b -> bb4:b [color=blue, style=dotted, label="dom"];
-	bb1:b -> bb2:b [color=blue, style=dotted, label="dom"];
-	bb2:b -> bb3:b [color=blue, style=dotted, label="dom"];
-	bb1:b -> bb3:b [color=blue, style=dotted, label="dom"];
+	bb2:s -> bb7:n [color=red, label="branch"];
+	bb2:s -> bb3:n [color=green, label="fall-through"];
+	bb3:s -> bb4:n ;
+	bb4:s -> bb6:n [color=red, label="branch"];
+	bb6:s -> bb2:n [color=red, label="branch"];
+	bb4:s -> bb5:n [color=green, label="fall-through"];
+	bb5:s -> bb4:n [color=red, label="branch"];
+
 }

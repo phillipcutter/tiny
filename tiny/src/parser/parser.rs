@@ -13,7 +13,7 @@ use crate::ir::ir::IR;
 use crate::parser::node::Statement;
 
 pub struct Parser {
-    tokenizer: Tokenizer,
+    pub tokenizer: Tokenizer,
 }
 
 impl Parser {

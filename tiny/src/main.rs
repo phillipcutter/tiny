@@ -6,17 +6,21 @@ use crate::{
 mod ir;
 mod parser;
 
-static PRINT_DOM_LABELS: bool = true;
+static PRINT_DOM_LABELS: bool = false;
 static COMPILER_CSE: bool = true;
 
 fn main() {
     println!("tiny compiler v0.01 by Phillip Cutter");
     println!("");
     let reader = FileReader::new("./test.tiny".into());
-    let tokenizer = Tokenizer::new(reader);
-    let mut parser = Parser::new(tokenizer);
+    let mut tokenizer = Tokenizer::new(reader);
+    let mut main;
+    {
+        let mut parser = Parser::new(tokenizer);
 
-    let main = parser.computation();
+        main = parser.computation();
+        tokenizer = parser.tokenizer;
+    }
 
     println!("\nMain func AST:");
     // dbg!(main.clone());
@@ -27,7 +31,7 @@ fn main() {
     // println!("\nIR program context:");
     // dbg!(ctx.clone());
 
-    let mut graph = Graph::new(PRINT_DOM_LABELS);
+    let mut graph = Graph::new(PRINT_DOM_LABELS, Some(tokenizer));
 
     // dbg!(&ctx);
 

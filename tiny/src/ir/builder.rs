@@ -223,12 +223,18 @@ impl IrBuilder {
                     let header_block = block.borrow_mut().add_block_fall_through(block.clone());
 
                     // Output Phi functions for all variables currently defined
-                    for (var, val) in block.borrow().iter_all_assignments() {
-                        let new_var_val = header_block.borrow_mut().add_instruction(IR {
-                            op: Op::Phi,
-                            x: val as i32,
-                            y: val as i32,
-                        });
+                    let mut assignments =
+                        Vec::from_iter(block.borrow().iter_all_assignments().into_iter());
+                    assignments.sort();
+                    for (var, val) in assignments {
+                        let new_var_val = header_block.borrow_mut().add_instruction_with_cse(
+                            IR {
+                                op: Op::Phi,
+                                x: val as i32,
+                                y: val as i32,
+                            },
+                            false,
+                        );
                         header_block
                             .borrow_mut()
                             .add_assignment(var as usize, new_var_val);
@@ -242,11 +248,11 @@ impl IrBuilder {
                     );
 
                     // Create new fall-through block with stmts, insert stmts
-                    let body_block = header_block
+                    let mut body_block = header_block
                         .borrow_mut()
                         .add_block_fall_through(header_block.clone());
 
-                    self.add_stmts_to_block(body_block.clone(), stmts);
+                    body_block = self.add_stmts_to_block(body_block.clone(), stmts);
 
                     // Update new block's bra instr to point to header
                     // Merge and update phi functions
@@ -277,13 +283,11 @@ impl IrBuilder {
             // Update phi instruction, if any
             // Note: This could and should be improved with a map or array, rather than iterating over the array
             let original_var_val = header_block.borrow().get_assignment_panic(var as usize);
-            dbg!(original_var_val);
             header_block
                 .borrow_mut()
                 .instructions
                 .iter_mut()
                 .for_each(|(id, instr)| {
-                    dbg!(instr.clone());
                     if instr.op == Op::Phi && *id == original_var_val {
                         instr.y = val as i32;
                     }
@@ -330,58 +334,119 @@ impl IrBuilder {
 
         // For each Phi to remove, remove from list and update statement IDs
         for idx in phis_to_remove.iter() {
-            // Remove from instructions
-            let (id, ir) = header_block.borrow_mut().instructions.remove(*idx);
-            dbg!(id);
-
-            // Revert assignment to value before Phi function
-            let mut assignments_to_update = HashSet::new();
-            header_block
-                .borrow()
-                .assignments
-                .iter()
-                .for_each(|(var, val)| {
-                    if *val == id as u32 {
-                        assignments_to_update.insert(*var);
-                    }
-                });
-            assignments_to_update.iter().for_each(|var| {
-                header_block
-                    .borrow_mut()
-                    .add_assignment((*var) as usize, ir.x as usize);
-            });
-
-            // Reduce statement IDs for current block and fall-through block recursively
-            self.decrement_stmt_ids_in_block(self.manager.first_block.clone(), id);
-            self.decrement_stmt_ids_starting_at_block(header_block.clone(), id);
-            self.manager.instr_manager.borrow_mut().instruction_counter -= 1;
+            self.remove_instr_at_idx(header_block.clone(), *idx);
         }
     }
 
-    fn decrement_stmt_ids_starting_at_block(&mut self, block: BlockRef, id_threshold: usize) {
-        self.decrement_stmt_ids_in_block(block.clone(), id_threshold);
+    fn decrement_stmt_ids_starting_at_block(
+        &mut self,
+        block: BlockRef,
+        id_threshold: i32,
+        to: i32,
+    ) {
+        self.decrement_stmt_ids_in_block(block.clone(), id_threshold, to);
 
         if let Some(branch) = block.borrow().branch.clone() {
-            self.decrement_stmt_ids_in_block(branch, id_threshold)
+            self.decrement_stmt_ids_in_block(branch, id_threshold, to)
         }
 
         if let Some(fall) = block.borrow().fall_through.clone() {
-            self.decrement_stmt_ids_in_block(fall, id_threshold)
+            self.decrement_stmt_ids_in_block(fall, id_threshold, to)
         }
     }
 
-    fn decrement_stmt_ids_in_block(&mut self, block: BlockRef, id_threshold: usize) {
+    fn decrement_stmt_ids_in_block(&mut self, block: BlockRef, id_threshold: i32, to: i32) {
         for (id, instr) in block.borrow_mut().instructions.iter_mut() {
-            if *id > id_threshold {
+            if (*id) as i32 > id_threshold {
                 *id -= 1;
             }
-            if instr.y > id_threshold as i32 {
-                instr.y -= 1;
-            }
-            if instr.x > id_threshold as i32 {
-                instr.x -= 1;
+            // If instruction is not in [const, bra, beq, bge, bgt, blt, ble]
+            if !vec![
+                Op::Const,
+                Op::Bra,
+                Op::Beq,
+                Op::Bge,
+                Op::Bgt,
+                Op::Blt,
+                Op::Ble,
+            ]
+            .contains(&instr.op)
+            {
+                if instr.x == id_threshold {
+                    instr.x = to;
+                } else if instr.x > id_threshold {
+                    instr.x -= 1;
+                }
+
+                if instr.y == id_threshold {
+                    instr.y = to;
+                } else if instr.y > id_threshold {
+                    instr.y -= 1;
+                }
             }
         }
+
+        // Update assignment table
+        for (var, val) in block.borrow_mut().assignments.iter_mut() {
+            if *val as i32 == id_threshold {
+                *val = to as u32;
+            } else if *val as i32 > id_threshold {
+                *val -= 1;
+            }
+        }
+
+        // Deduplicate instructions
+        let mut duplicated = HashSet::new();
+
+        // dbg!(block_mut.clone());
+        // if let Some(prev) = block_mut.prev_block.clone() {
+        //     dbg!(prev.borrow());
+
+        //     if let Some(prev) = prev.borrow().prev_block.clone() {
+        //         dbg!(prev.borrow());
+        //     }
+        // }
+
+        // Get mutable ref to parent
+        {
+            let mut block_mut = block.borrow_mut();
+            if let Some(parent) = block_mut.prev_block.clone() {
+                let parent_mut = parent.borrow();
+                for (idx, (id, instr)) in block_mut.instructions.iter_mut().enumerate() {
+                    if let Some(new_instr) = parent_mut.has_instruction(instr) {
+                        instr.x = new_instr as i32;
+                        duplicated.insert(idx);
+                    }
+                }
+            }
+        }
+        dbg!(duplicated.clone());
+
+        // Remove duplicated instructions
+        for idx in duplicated {
+            self.remove_instr_at_idx(block.clone(), idx);
+        }
+    }
+
+    fn remove_instr_at_idx(&mut self, block: BlockRef, idx: usize) -> (usize, IR) {
+        let (id, ir) = block.borrow_mut().instructions.remove(idx);
+
+        let mut assignments_to_update = HashSet::new();
+        block.borrow().assignments.iter().for_each(|(var, val)| {
+            if *val == id as u32 {
+                assignments_to_update.insert(*var);
+            }
+        });
+        assignments_to_update.iter().for_each(|var| {
+            block
+                .borrow_mut()
+                .add_assignment((*var) as usize, ir.x as usize);
+        });
+
+        self.decrement_stmt_ids_in_block(self.manager.first_block.clone(), id as i32, ir.x);
+        self.decrement_stmt_ids_starting_at_block(block.clone(), id as i32, ir.x);
+        self.manager.instr_manager.borrow_mut().instruction_counter -= 1;
+        (id, ir)
     }
 
     fn collect_if_else_branches(
