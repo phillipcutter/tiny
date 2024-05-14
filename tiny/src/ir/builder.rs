@@ -329,24 +329,7 @@ impl IrBuilder {
             Some(header_block.clone()),
         );
 
-        // Find Phi functions to delete
-        let mut phis_to_remove = Vec::new();
-        for (idx, (id, ir)) in header_block
-            .borrow_mut()
-            .instructions
-            .iter_mut()
-            .enumerate()
-        {
-            if ir.op == Op::Phi && ir.x == ir.y {
-                // No-op phi function
-                phis_to_remove.push(idx);
-            }
-        }
-
-        // For each Phi to remove, remove from list and update statement IDs
-        for idx in phis_to_remove.iter() {
-            self.remove_instr_at_idx(header_block.clone(), *idx);
-        }
+        self.remove_duplicated_phis(header_block.clone());
 
         // Update branch
         header_block
@@ -357,6 +340,36 @@ impl IrBuilder {
             .1
             .y = block.borrow_mut().add_empty_instruction() as i32;
         header_block.borrow_mut().branch = Some(block.clone());
+    }
+
+    fn remove_duplicated_phis(&mut self, block: BlockRef) {
+        // Find Phi functions to delete
+        let mut phis_to_remove = Vec::new();
+        for (id, ir) in block.borrow().instructions.iter() {
+            if ir.op == Op::Phi && ir.x == ir.y {
+                // No-op phi function
+                phis_to_remove.push(*id);
+            }
+        }
+
+        // For each Phi to remove, remove from list and update statement IDs
+        let mut ids_removed = 0;
+        for id in phis_to_remove.iter() {
+            let idx = block
+                .borrow()
+                .instructions
+                .iter()
+                .position(|(i, _)| *i == *id - ids_removed)
+                .unwrap();
+            // Print the instruction to remove
+            // println!(
+            //     "Removing instruction {:?} from block {:?}",
+            //     block.borrow().instructions[idx],
+            //     block.borrow().block_id
+            // );
+            self.remove_instr_at_idx(block.clone(), idx);
+            ids_removed += 1;
+        }
     }
 
     fn decrement_stmt_ids_starting_at_block(
@@ -370,6 +383,12 @@ impl IrBuilder {
             return;
         }
 
+        // println!(
+        //     "\tDrecement stmt IDs at block {}, fall {}, branch {}",
+        //     block.borrow().block_id,
+        //     block.borrow().fall_through.is_some(),
+        //     block.borrow().branch.is_some()
+        // );
         self.decrement_stmt_ids_in_block(block.clone(), id_threshold, to);
         seen_block_ids.insert(block.borrow().block_id);
 
@@ -390,9 +409,12 @@ impl IrBuilder {
         if let Some(fall) = fall_through {
             self.decrement_stmt_ids_starting_at_block(fall, id_threshold, to, seen_block_ids);
         }
+
+        self.deduplicate_instructions_in_block(block);
     }
 
     fn decrement_stmt_ids_in_block(&mut self, block: BlockRef, id_threshold: i32, to: i32) {
+        let block_id = block.borrow().block_id;
         for (id, instr) in block.borrow_mut().instructions.iter_mut() {
             if (*id) as i32 > id_threshold {
                 *id -= 1;
@@ -400,24 +422,39 @@ impl IrBuilder {
             // If instruction is not in [const, bra, beq, bge, bgt, blt, ble]
             if !vec![
                 Op::Const,
-                Op::Bra,
-                Op::Beq,
-                Op::Bge,
-                Op::Bgt,
-                Op::Blt,
-                Op::Ble,
+                // Op::Bra,
+                // Op::Beq,
+                // Op::Bge,
+                // Op::Bgt,
+                // Op::Blt,
+                // Op::Ble,
             ]
             .contains(&instr.op)
             {
                 if instr.x == id_threshold {
-                    instr.x = to;
+                    // println!(
+                    //     "\t\tRewrite instr {:?} x to {}, block {}",
+                    //     instr, to, block_id
+                    // );
+
+                    if instr.op != Op::Bra {
+                        instr.x = to;
+                    }
                 } else if instr.x > id_threshold {
+                    // println!("\t\tDecrement instr {:?} x, block {}", instr, block_id);
                     instr.x -= 1;
                 }
 
                 if instr.y == id_threshold {
-                    instr.y = to;
+                    // println!(
+                    //     "\t\tRewrite instr {:?} y to {}, block {}",
+                    //     instr, to, block_id
+                    // );
+                    if !vec![Op::Beq, Op::Bge, Op::Bgt, Op::Blt, Op::Ble].contains(&instr.op) {
+                        instr.y = to;
+                    }
                 } else if instr.y > id_threshold {
+                    // println!("\t\tDecrement instr {:?} y, block {}", instr, block_id);
                     instr.y -= 1;
                 }
             }
@@ -431,26 +468,44 @@ impl IrBuilder {
                 *val -= 1;
             }
         }
+    }
 
+    fn deduplicate_instructions_in_block(&mut self, block: BlockRef) {
         // Deduplicate instructions
         let mut duplicated = HashSet::new();
-
         {
             let mut block_mut = block.borrow_mut();
             if let Some(parent) = block_mut.prev_block.clone() {
                 let parent_mut = parent.borrow();
                 for (idx, (id, instr)) in block_mut.instructions.iter_mut().enumerate() {
+                    // Ignore IO instructions
+                    if instr.op == Op::Read || instr.op == Op::Write || instr.op == Op::WriteNL {
+                        continue;
+                    }
+
                     if let Some(new_instr) = parent_mut.has_instruction(instr) {
                         instr.x = new_instr as i32;
-                        duplicated.insert(idx);
+                        duplicated.insert(*id);
                     }
                 }
             }
         }
 
         // Remove duplicated instructions
-        for idx in duplicated {
+        let mut duplicated_ids = Vec::from_iter(duplicated.iter());
+        // Sort in descending order
+        duplicated_ids.sort_by(|a, b| b.cmp(a));
+
+        let mut ids_removed = 0;
+        for id in duplicated_ids {
+            let idx = block
+                .borrow()
+                .instructions
+                .iter()
+                .position(|(i, _)| *i == *id - ids_removed)
+                .unwrap();
             self.remove_instr_at_idx(block.clone(), idx);
+            ids_removed += 1;
         }
     }
 
@@ -492,7 +547,12 @@ impl IrBuilder {
         let mut join_assignments: HashSet<(usize, usize, usize)> = HashSet::new();
 
         // TODO do these need to be get_assignments_up_to as well, similar for for loop code?
-        for (var, val) in branch.borrow().assignments.iter() {
+        // for (var, val) in branch.borrow().assignments.iter() {
+        for (var, val) in branch
+            .borrow()
+            .get_assignments_up_to(block.borrow().block_id)
+            .iter()
+        {
             join_assignments.insert((
                 *var as usize,
                 fall_through.borrow().get_assignment_panic(*var as usize),
@@ -500,7 +560,12 @@ impl IrBuilder {
             ));
         }
 
-        for (var, val) in fall_through.borrow().assignments.iter() {
+        // for (var, val) in fall_through.borrow().assignments.iter() {
+        for (var, val) in fall_through
+            .borrow()
+            .get_assignments_up_to(block.borrow().block_id)
+            .iter()
+        {
             join_assignments.insert((
                 *var as usize,
                 *val as usize,
@@ -508,8 +573,14 @@ impl IrBuilder {
             ));
         }
 
+        let mut assignments_vec = Vec::from_iter(join_assignments.iter());
+        assignments_vec.sort();
+
         // Insert phi statements
-        for (var, val1, val2) in join_assignments.iter() {
+        for (var, val1, val2) in assignments_vec {
+            if val1 == val2 {
+                continue;
+            }
             let phi = block.borrow_mut().add_instruction(IR {
                 op: Op::Phi,
                 x: (*val1) as i32,

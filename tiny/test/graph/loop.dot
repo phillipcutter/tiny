@@ -1,0 +1,22 @@
+digraph G {
+	bb0 [shape=record, label="<b>BB0| {2: const #0|7: const #10|10: const #1}"];
+	bb1 [shape=record, label="<b>BB1| {1: read}"];
+	bb2 [shape=record, label="<b>join\nBB2| {3: (i) phi (1) (11)|4: (x) phi (2) (13)|5: (y) phi (2) (14)|6: (j) phi (1) (15)|8: cmp (4) (7)|9: bge (8) (21)}"];
+	bb7 [shape=record, label="<b>BB7| {21: write (4)}"];
+	bb3 [shape=record, label="<b>BB3| {11: add (3) (10)|12: add (6) (10)}"];
+	bb4 [shape=record, label="<b>join\nBB4| {13: (x) phi (11) (18)|14: (y) phi (12) (11)|15: (j) phi (6) (18)|16: cmp (15) (7)|17: bge (17) (20)}"];
+	bb6 [shape=record, label="<b>BB6| {20: bra (3)}"];
+	bb2 [shape=record, label="<b>join\nBB2| {3: (i) phi (1) (11)|4: (x) phi (2) (13)|5: (y) phi (2) (14)|6: (j) phi (1) (15)|8: cmp (4) (7)|9: bge (8) (21)}"];
+	bb5 [shape=record, label="<b>BB5| {18: add (15) (10)|19: bra (13)}"];
+	bb4 [shape=record, label="<b>join\nBB4| {13: (x) phi (11) (18)|14: (y) phi (12) (11)|15: (j) phi (6) (18)|16: cmp (15) (7)|17: bge (17) (20)}"];
+	bb0:s -> bb1:n ;
+	bb1:s -> bb2:n ;
+	bb2:s -> bb7:n [color=red, label="branch"];
+	bb2:s -> bb3:n [color=green, label="fall-through"];
+	bb3:s -> bb4:n ;
+	bb4:s -> bb6:n [color=red, label="branch"];
+	bb6:s -> bb2:n [color=red, label="branch"];
+	bb4:s -> bb5:n [color=green, label="fall-through"];
+	bb5:s -> bb4:n [color=red, label="branch"];
+
+}

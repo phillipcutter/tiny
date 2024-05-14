@@ -12,7 +12,8 @@ static COMPILER_CSE: bool = true;
 fn main() {
     println!("tiny compiler v0.01 by Phillip Cutter");
     println!("");
-    let reader = FileReader::new("./loop.tiny".into());
+    let filename = "loop_if";
+    let reader = FileReader::new(format!("./test/programs/{}.tiny", filename).into());
     let mut tokenizer = Tokenizer::new(reader);
     let mut main;
     {
@@ -45,6 +46,14 @@ fn main() {
     // Write to file
     use std::fs::File;
     use std::io::Write;
-    let mut file = File::create("graph.dot").unwrap();
-    file.write_all(res.as_bytes()).unwrap();
+    let mut graph_file = File::create("graph.dot").unwrap();
+    graph_file.write_all(res.as_bytes()).unwrap();
+
+    let graph_filename = format!("./test/graph/{}.dot", filename);
+    let path = std::path::Path::new(&graph_filename);
+    let prefix = path.parent().unwrap();
+    std::fs::create_dir_all(prefix).unwrap();
+
+    let mut graph_test_output = File::create(graph_filename).unwrap();
+    graph_test_output.write_all(res.as_bytes()).unwrap();
 }

@@ -143,7 +143,12 @@ impl BasicBlock {
         )
     }
 
-    pub fn add_instruction_with_cse(&mut self, ir: IR, deduplicate: bool) -> usize {
+    pub fn add_instruction_with_cse(&mut self, ir: IR, mut deduplicate: bool) -> usize {
+        // Disable CSE for IO operations
+        if ir.op == Op::Write || ir.op == Op::WriteNL || ir.op == Op::Read {
+            deduplicate = false;
+        }
+
         if self.instructions.len() == 1 && self.instructions.first().unwrap().1.op == Op::Empty {
             if self.manager.borrow().is_cse_enabled() && deduplicate {
                 if let Some(instr_id) = self.has_instruction(&ir) {
@@ -203,7 +208,6 @@ impl BasicBlock {
     }
 
     pub fn get_mut_ir_at_id(&mut self, idx: usize) -> &mut IR {
-        dbg!(&self.instructions);
         &mut self
             .instructions
             .iter_mut()

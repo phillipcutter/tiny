@@ -58,7 +58,7 @@ impl Graph {
                             }
                         }
                         format!(
-                            "{}: ({}) {} {} {} ",
+                            "{}: ({}) {} ({}) ({})",
                             idx,
                             vars.join(", "),
                             instr.op,
