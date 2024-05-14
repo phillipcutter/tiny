@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::{
-    ir::{basic_block::BasicBlock, ir::Op, program_context::ProgramContext},
+    ir::{basic_block::BasicBlock, ir::IR, program_context::ProgramContext},
     parser::tokenizer::Tokenizer,
 };
 
@@ -42,45 +42,33 @@ impl Graph {
         // Add instructions
         let mut instructions = vec![];
         for (idx, instr) in block.instructions.iter() {
-            instructions.push(match instr.op {
-                Op::Empty => format!("{}: {}", idx, instr.op),
-                Op::Read => format!("{}: {}", idx, instr.op),
-                Op::WriteNL => format!("{}: {}", idx, instr.op),
-                Op::Write => format!("{}: {} ({})", idx, instr.op, instr.x),
-                Op::Const => format!("{}: {} #{}", idx, instr.op, instr.x),
-                Op::End => format!("{}: {}", instr.op, idx),
-                Op::Phi => match &self.tokenizer {
+            instructions.push(match instr {
+                IR::Phi(l, r) => match &self.tokenizer {
                     Some(tokenizer) => {
                         let mut vars = Vec::new();
                         for (var, val) in block.assignments.iter() {
-                            if *val == (*idx) as u32 {
+                            if *val == *idx {
                                 vars.push(tokenizer.get_ident(*var as usize));
                             }
                         }
-                        format!(
-                            "{}: ({}) {} ({}) ({})",
-                            idx,
-                            vars.join(", "),
-                            instr.op,
-                            instr.x,
-                            instr.y
-                        )
+                        format!("{}: ({}) phi ({}) ({})", idx, vars.join(", "), l, r)
                     }
-                    None => format!("{}: {} ({}) ({})", idx, instr.op, instr.x, instr.y),
+                    None => format!("{}: {}", idx, instr),
                 },
-                // 1 arg funcs
-                Op::Bra => format!("{}: bra ({})", idx, instr.x),
                 // Remaining 2 arg funcs
-                _ => format!("{}: {} ({}) ({})", idx, instr.op, instr.x, instr.y),
+                _ => format!("{}: {}", idx, instr),
             })
         }
 
         let mut block_annotation = "";
         // If any contain phi instructions, add "join "
         for (_, instr) in block.instructions.iter() {
-            if instr.op == Op::Phi {
-                block_annotation = "join\\n";
-                break;
+            match instr {
+                IR::Phi(_, _) => {
+                    block_annotation = "join\\n";
+                    break;
+                }
+                _ => {}
             }
         }
 

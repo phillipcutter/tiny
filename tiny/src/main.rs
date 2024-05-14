@@ -1,10 +1,12 @@
 use crate::{
     ir::{builder::IrBuilder, visualization::graph::Graph},
     parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
+    register_allocation::allocate::Allocator,
 };
 
 mod ir;
 mod parser;
+mod register_allocation;
 
 static PRINT_DOM_LABELS: bool = false;
 static COMPILER_CSE: bool = true;
@@ -12,7 +14,7 @@ static COMPILER_CSE: bool = true;
 fn main() {
     println!("tiny compiler v0.01 by Phillip Cutter");
     println!("");
-    let filename = "loop_if";
+    let filename = "loop";
     let reader = FileReader::new(format!("./test/programs/{}.tiny", filename).into());
     let mut tokenizer = Tokenizer::new(reader);
     let mut main;
@@ -23,7 +25,7 @@ fn main() {
         tokenizer = parser.tokenizer;
     }
 
-    println!("\nMain func AST:");
+    // println!("\nMain func AST:");
     // dbg!(main.clone());
 
     let mut builder = IrBuilder::new(COMPILER_CSE, Some(tokenizer.ident_table.clone()));
@@ -54,6 +56,14 @@ fn main() {
     let prefix = path.parent().unwrap();
     std::fs::create_dir_all(prefix).unwrap();
 
-    let mut graph_test_output = File::create(graph_filename).unwrap();
+    let mut graph_test_output = File::create(&graph_filename).unwrap();
     graph_test_output.write_all(res.as_bytes()).unwrap();
+
+    println!("Graph written to {}", graph_filename);
+
+    println!("Allocating registers...");
+
+    // let allocator = Allocator::new(6);
+
+    // allocator.
 }

@@ -1,7 +1,7 @@
 use core::fmt;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use super::ir::{Op, IR};
+use super::ir::IR;
 
 pub type BlockRef = Rc<RefCell<BasicBlock>>;
 
@@ -14,7 +14,7 @@ pub struct BasicBlock {
     pub manager: Rc<RefCell<InstructionManager>>,
     pub block_id: usize,
 
-    pub assignments: HashMap<u32, u32>,
+    pub assignments: HashMap<usize, usize>,
     pub prev_block: Option<BlockRef>,
 }
 
@@ -85,11 +85,11 @@ impl BasicBlock {
     }
 
     pub fn add_assignment(&mut self, var: usize, val: usize) {
-        self.assignments.insert(var as u32, val as u32);
+        self.assignments.insert(var, val);
     }
 
     pub fn get_assignment(&self, var: usize) -> Option<usize> {
-        match self.assignments.get(&(var as u32)).map(|val| *val as usize) {
+        match self.assignments.get(&var).map(|val| *val as usize) {
             Some(v) => Some(v),
             None => self
                 .prev_block
@@ -102,7 +102,7 @@ impl BasicBlock {
         self.get_assignment(var).unwrap_or(0)
     }
 
-    pub fn get_assignments_up_to(&self, block_id: usize) -> HashMap<u32, u32> {
+    pub fn get_assignments_up_to(&self, block_id: usize) -> HashMap<usize, usize> {
         if self.block_id == block_id {
             return HashMap::new();
         }
@@ -117,7 +117,7 @@ impl BasicBlock {
         assignments
     }
 
-    pub fn iter_all_assignments(&self) -> HashMap<u32, u32> {
+    pub fn iter_all_assignments(&self) -> HashMap<usize, usize> {
         let mut assignments = HashMap::new();
         if let Some(prev_block) = &self.prev_block {
             assignments.extend(prev_block.borrow().iter_all_assignments());
@@ -133,23 +133,16 @@ impl BasicBlock {
     }
 
     pub fn add_empty_instruction(&mut self) -> usize {
-        self.add_instruction_with_cse(
-            IR {
-                op: Op::Empty,
-                x: 0,
-                y: 0,
-            },
-            false,
-        )
+        self.add_instruction_with_cse(IR::Empty, false)
     }
 
     pub fn add_instruction_with_cse(&mut self, ir: IR, mut deduplicate: bool) -> usize {
         // Disable CSE for IO operations
-        if ir.op == Op::Write || ir.op == Op::WriteNL || ir.op == Op::Read {
+        if ir.is_io() {
             deduplicate = false;
         }
 
-        if self.instructions.len() == 1 && self.instructions.first().unwrap().1.op == Op::Empty {
+        if self.instructions.len() == 1 && self.instructions.first().unwrap().1.is_empty() {
             if self.manager.borrow().is_cse_enabled() && deduplicate {
                 if let Some(instr_id) = self.has_instruction(&ir) {
                     return instr_id;
@@ -182,7 +175,7 @@ impl BasicBlock {
     pub fn has_instruction(&self, ir: &IR) -> Option<usize> {
         self.instructions
             .iter()
-            .find(|(_, i)| i.op == ir.op && i.x == ir.x && i.y == ir.y)
+            .find(|(_, i)| i == ir)
             .map(|(idx, _)| *idx)
             .or(self
                 .prev_block
@@ -282,14 +275,17 @@ impl BlockManager {
     pub fn add_constant(&mut self, val: i32) -> usize {
         // Check if the constant already exists
         for (idx, ir) in self.first_block.borrow_mut().instructions.iter() {
-            if ir.op == Op::Const && ir.x == val {
-                return *idx;
+            match ir {
+                IR::Const(x) => {
+                    if *x == val {
+                        return *idx;
+                    }
+                }
+                _ => {}
             }
         }
-        self.first_block.borrow_mut().add_instruction(IR {
-            op: Op::Const,
-            x: val,
-            y: 0,
-        })
+        self.first_block
+            .borrow_mut()
+            .add_instruction(IR::Const(val))
     }
 }

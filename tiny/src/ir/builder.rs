@@ -1,8 +1,7 @@
 use std::{
-    cell::{RefCell, RefMut},
+    cell::RefMut,
     collections::{HashMap, HashSet},
     mem,
-    rc::Rc,
 };
 
 use crate::parser::{
@@ -13,7 +12,7 @@ use crate::parser::{
 
 use super::{
     basic_block::{BasicBlock, BlockManager, BlockRef},
-    ir::{Op, IR},
+    ir::IR,
     program_context::ProgramContext,
 };
 
@@ -50,44 +49,16 @@ impl IrBuilder {
         let right_res = self.expression(block, &relation.right);
 
         // First, emit comparison instruction
-        let cmp_res = block.add_instruction(IR {
-            op: Op::Cmp,
-            x: left_res as i32,
-            y: right_res as i32,
-        });
+        let cmp_res = block.add_instruction(IR::Cmp(left_res, right_res));
 
         // Then, emit branch instruction
         match relation.op {
-            RelationToken::Equals => block.add_instruction(IR {
-                op: Op::Beq,
-                x: cmp_res as i32,
-                y: branch_to as i32,
-            }),
-            RelationToken::NotEquals => block.add_instruction(IR {
-                op: Op::Bne,
-                x: cmp_res as i32,
-                y: branch_to as i32,
-            }),
-            RelationToken::LessThan => block.add_instruction(IR {
-                op: Op::Bge, // Cmp result is 0 if left >= right
-                x: cmp_res as i32,
-                y: branch_to as i32,
-            }),
-            RelationToken::LessThanEqual => block.add_instruction(IR {
-                op: Op::Bgt, // Cmp result is 0 if left > right
-                x: cmp_res as i32,
-                y: branch_to as i32,
-            }),
-            RelationToken::GreaterThan => block.add_instruction(IR {
-                op: Op::Ble, // Cmp result is 0 if left <= right
-                x: cmp_res as i32,
-                y: branch_to as i32,
-            }),
-            RelationToken::GreaterThanEqual => block.add_instruction(IR {
-                op: Op::Blt, // Cmp result is 0 if left < right
-                x: cmp_res as i32,
-                y: branch_to as i32,
-            }),
+            RelationToken::Equals => block.add_instruction(IR::Beq(cmp_res, branch_to)),
+            RelationToken::NotEquals => block.add_instruction(IR::Bne(cmp_res, branch_to)),
+            RelationToken::LessThan => block.add_instruction(IR::Bge(cmp_res, branch_to)),
+            RelationToken::LessThanEqual => block.add_instruction(IR::Bgt(cmp_res, branch_to)),
+            RelationToken::GreaterThan => block.add_instruction(IR::Ble(cmp_res, branch_to)),
+            RelationToken::GreaterThanEqual => block.add_instruction(IR::Blt(cmp_res, branch_to)),
             _ => panic!("Invalid relation operator"),
         }
     }
@@ -95,11 +66,7 @@ impl IrBuilder {
     fn expression(&mut self, block: &mut RefMut<BasicBlock>, expr: &Expression) -> usize {
         match expr {
             Expression::FunCall(ident, arg_exprs) => match *ident {
-                INPUT_NUM => block.add_instruction(IR {
-                    op: Op::Read,
-                    x: 0,
-                    y: 0,
-                }),
+                INPUT_NUM => block.add_instruction(IR::Read),
                 OUTPUT_NUM => {
                     if arg_exprs.len() != 1 {
                         panic!(
@@ -110,17 +77,9 @@ impl IrBuilder {
 
                     let arg_res = self.expression(block, arg_exprs.first().unwrap());
 
-                    block.add_instruction(IR {
-                        op: Op::Write,
-                        x: arg_res as i32,
-                        y: 0,
-                    })
+                    block.add_instruction(IR::Write(arg_res))
                 }
-                OUTPUT_NEWLINE => block.add_instruction(IR {
-                    op: Op::WriteNL,
-                    x: 0,
-                    y: 0,
-                }),
+                OUTPUT_NEWLINE => block.add_instruction(IR::WriteNL),
                 _ => panic!("Unknown identifier {:?}", ident),
             },
             Expression::Term(ident) => match ident {
@@ -130,15 +89,11 @@ impl IrBuilder {
             Expression::Expression(left, op, right) => {
                 let left_val = self.expression(block, left);
                 let right_val = self.expression(block, right);
-                block.add_instruction(IR {
-                    op: match op {
-                        ExpressionToken::Times => Op::Mul,
-                        ExpressionToken::Add => Op::Add,
-                        ExpressionToken::Divide => Op::Div,
-                        ExpressionToken::Subtract => Op::Sub,
-                    },
-                    x: left_val as i32,
-                    y: right_val as i32,
+                block.add_instruction(match op {
+                    ExpressionToken::Times => IR::Mul(left_val, right_val),
+                    ExpressionToken::Add => IR::Add(left_val, right_val),
+                    ExpressionToken::Divide => IR::Div(left_val, right_val),
+                    ExpressionToken::Subtract => IR::Sub(left_val, right_val),
                 })
             }
             _ => panic!("Unknown expression type {:?}", expr),
@@ -237,7 +192,7 @@ impl IrBuilder {
                     prev_block
                         .borrow_mut()
                         .get_mut_ir_at_id(rel_branch_instr_id)
-                        .y = else_block.borrow().first_instr_id() as i32;
+                        .set_branch_target(else_block.borrow().first_instr_id());
                 }
                 Statement::WhileStatement(rel, stmts) => {
                     // Generate new fall-through "header" block
@@ -248,17 +203,10 @@ impl IrBuilder {
                         Vec::from_iter(block.borrow().iter_all_assignments().into_iter());
                     assignments.sort();
                     for (var, val) in assignments {
-                        let new_var_val = header_block.borrow_mut().add_instruction_with_cse(
-                            IR {
-                                op: Op::Phi,
-                                x: val as i32,
-                                y: val as i32,
-                            },
-                            false,
-                        );
-                        header_block
+                        let new_var_val = header_block
                             .borrow_mut()
-                            .add_assignment(var as usize, new_var_val);
+                            .add_instruction_with_cse(IR::Phi(val, val), false);
+                        header_block.borrow_mut().add_assignment(var, new_var_val);
                     }
 
                     // Output relation
@@ -308,19 +256,20 @@ impl IrBuilder {
                 .borrow_mut()
                 .instructions
                 .iter_mut()
-                .for_each(|(id, instr)| {
-                    if instr.op == Op::Phi && *id == original_var_val {
-                        instr.y = val as i32;
+                .for_each(|(id, instr)| match instr {
+                    IR::Phi(l, r) => {
+                        if *id == original_var_val {
+                            *r = val;
+                        }
                     }
+                    _ => {}
                 });
         }
 
         // Create bra instruction at the end of body_block
-        body_block.borrow_mut().add_instruction(IR {
-            op: Op::Bra,
-            x: header_block.borrow().first_instr_id() as i32,
-            y: 0,
-        });
+        body_block
+            .borrow_mut()
+            .add_instruction(IR::Bra(header_block.borrow().first_instr_id()));
         body_block.borrow_mut().branch = Some(header_block.clone());
 
         // Create new block for rest of program, update header_block branch
@@ -338,7 +287,7 @@ impl IrBuilder {
             .last_mut()
             .unwrap()
             .1
-            .y = block.borrow_mut().add_empty_instruction() as i32;
+            .set_branch_target(block.borrow_mut().add_empty_instruction());
         header_block.borrow_mut().branch = Some(block.clone());
     }
 
@@ -346,9 +295,13 @@ impl IrBuilder {
         // Find Phi functions to delete
         let mut phis_to_remove = Vec::new();
         for (id, ir) in block.borrow().instructions.iter() {
-            if ir.op == Op::Phi && ir.x == ir.y {
-                // No-op phi function
-                phis_to_remove.push(*id);
+            match ir {
+                IR::Phi(l, r) => {
+                    if *l == *r {
+                        phis_to_remove.push(*id);
+                    }
+                }
+                _ => {}
             }
         }
 
@@ -375,8 +328,8 @@ impl IrBuilder {
     fn decrement_stmt_ids_starting_at_block(
         &mut self,
         block: BlockRef,
-        id_threshold: i32,
-        to: i32,
+        id_threshold: usize,
+        to: usize,
         seen_block_ids: &mut HashSet<usize>,
     ) {
         if seen_block_ids.contains(&block.borrow().block_id) {
@@ -413,58 +366,42 @@ impl IrBuilder {
         self.deduplicate_instructions_in_block(block);
     }
 
-    fn decrement_stmt_ids_in_block(&mut self, block: BlockRef, id_threshold: i32, to: i32) {
+    fn decrement_stmt_ids_in_block(&mut self, block: BlockRef, id_threshold: usize, to: usize) {
         let block_id = block.borrow().block_id;
         for (id, instr) in block.borrow_mut().instructions.iter_mut() {
-            if (*id) as i32 > id_threshold {
+            if *id > id_threshold {
                 *id -= 1;
             }
             // If instruction is not in [const, bra, beq, bge, bgt, blt, ble]
-            if !vec![
-                Op::Const,
-                // Op::Bra,
-                // Op::Beq,
-                // Op::Bge,
-                // Op::Bgt,
-                // Op::Blt,
-                // Op::Ble,
-            ]
-            .contains(&instr.op)
-            {
-                if instr.x == id_threshold {
-                    // println!(
-                    //     "\t\tRewrite instr {:?} x to {}, block {}",
-                    //     instr, to, block_id
-                    // );
-
-                    if instr.op != Op::Bra {
-                        instr.x = to;
+            if !matches!(instr, IR::Const(_)) {
+                if let Some(x) = instr.get_x() {
+                    if *x == id_threshold {
+                        if !instr.is_branch() {
+                            *instr.get_x_mut().unwrap() = to;
+                        }
+                    } else if *x > id_threshold {
+                        *instr.get_x_mut().unwrap() -= 1;
                     }
-                } else if instr.x > id_threshold {
-                    // println!("\t\tDecrement instr {:?} x, block {}", instr, block_id);
-                    instr.x -= 1;
                 }
 
-                if instr.y == id_threshold {
-                    // println!(
-                    //     "\t\tRewrite instr {:?} y to {}, block {}",
-                    //     instr, to, block_id
-                    // );
-                    if !vec![Op::Beq, Op::Bge, Op::Bgt, Op::Blt, Op::Ble].contains(&instr.op) {
-                        instr.y = to;
+                if let Some(y) = instr.get_y() {
+                    if *y == id_threshold {
+                        // TODO is there a case where we remove the only instruction in a block?
+                        if !instr.is_branch() {
+                            *instr.get_y_mut().unwrap() = to;
+                        }
+                    } else if *y > id_threshold {
+                        *instr.get_y_mut().unwrap() -= 1;
                     }
-                } else if instr.y > id_threshold {
-                    // println!("\t\tDecrement instr {:?} y, block {}", instr, block_id);
-                    instr.y -= 1;
                 }
             }
         }
 
         // Update assignment table
         for (var, val) in block.borrow_mut().assignments.iter_mut() {
-            if *val as i32 == id_threshold {
-                *val = to as u32;
-            } else if *val as i32 > id_threshold {
+            if *val == id_threshold {
+                *val = to;
+            } else if *val > id_threshold {
                 *val -= 1;
             }
         }
@@ -479,12 +416,12 @@ impl IrBuilder {
                 let parent_mut = parent.borrow();
                 for (idx, (id, instr)) in block_mut.instructions.iter_mut().enumerate() {
                     // Ignore IO instructions
-                    if instr.op == Op::Read || instr.op == Op::Write || instr.op == Op::WriteNL {
+                    if instr.is_io() {
                         continue;
                     }
 
                     if let Some(new_instr) = parent_mut.has_instruction(instr) {
-                        instr.x = new_instr as i32;
+                        *instr.get_x_mut().unwrap() = new_instr;
                         duplicated.insert(*id);
                     }
                 }
@@ -514,21 +451,25 @@ impl IrBuilder {
 
         let mut assignments_to_update = HashSet::new();
         block.borrow().assignments.iter().for_each(|(var, val)| {
-            if *val == id as u32 {
+            if *val == id {
                 assignments_to_update.insert(*var);
             }
         });
         assignments_to_update.iter().for_each(|var| {
             block
                 .borrow_mut()
-                .add_assignment((*var) as usize, ir.x as usize);
+                .add_assignment((*var) as usize, *ir.get_x().unwrap());
         });
 
-        self.decrement_stmt_ids_in_block(self.manager.first_block.clone(), id as i32, ir.x);
+        self.decrement_stmt_ids_in_block(
+            self.manager.first_block.clone(),
+            id,
+            *ir.get_x().unwrap(),
+        );
         self.decrement_stmt_ids_starting_at_block(
             block.clone(),
-            id as i32,
-            ir.x,
+            id,
+            *ir.get_x().unwrap(),
             &mut HashSet::new(),
         );
         self.manager.instr_manager.borrow_mut().instruction_counter -= 1;
@@ -581,22 +522,16 @@ impl IrBuilder {
             if val1 == val2 {
                 continue;
             }
-            let phi = block.borrow_mut().add_instruction(IR {
-                op: Op::Phi,
-                x: (*val1) as i32,
-                y: (*val2) as i32,
-            });
+            let phi = block.borrow_mut().add_instruction(IR::Phi(*val1, *val2));
             // Add new assignment to block
             block.borrow_mut().add_assignment(*var as usize, phi);
         }
 
         branch.borrow_mut().fall_through = Some((*block).clone());
 
-        fall_through.borrow_mut().add_instruction(IR {
-            op: Op::Bra,
-            x: block.borrow().first_instr_id() as i32,
-            y: 0,
-        });
+        fall_through
+            .borrow_mut()
+            .add_instruction(IR::Bra(block.borrow().first_instr_id()));
         fall_through.borrow_mut().branch = Some((*block).clone());
     }
 }
