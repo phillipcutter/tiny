@@ -60,6 +60,25 @@ impl IR {
         }
     }
 
+    pub fn get_assignment_args(&self) -> Vec<usize> {
+        match self {
+            IR::Add(x, y) => vec![*x, *y],
+            IR::Sub(x, y) => vec![*x, *y],
+            IR::Mul(x, y) => vec![*x, *y],
+            IR::Div(x, y) => vec![*x, *y],
+            IR::Cmp(x, y) => vec![*x, *y],
+            IR::Phi(x, y) => vec![*x, *y],
+            IR::Bne(x, y) => vec![*x],
+            IR::Beq(x, y) => vec![*x],
+            IR::Ble(x, y) => vec![*x],
+            IR::Blt(x, y) => vec![*x],
+            IR::Bge(x, y) => vec![*x],
+            IR::Bgt(x, y) => vec![*x],
+            IR::Write(x) => vec![*x],
+            _ => vec![],
+        }
+    }
+
     pub fn set_branch_target(&mut self, target: usize) {
         match self {
             IR::Bra(ref mut x) => *x = target,
