@@ -1,7 +1,7 @@
 use std::fs;
 
 pub struct FileReader {
-    path: String,
+    // path: String,
     contents: String,
     idx: usize,
 }
@@ -11,7 +11,7 @@ impl FileReader {
         let contents = fs::read_to_string(path.to_owned())
             .unwrap_or_else(|_| panic!("Could not open file {}", path));
         FileReader {
-            path,
+            // path,
             contents,
             idx: 0,
         }

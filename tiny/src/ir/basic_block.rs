@@ -1,5 +1,9 @@
 use core::fmt;
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use super::ir::IR;
 
@@ -208,6 +212,59 @@ impl BasicBlock {
             .unwrap()
             .1
     }
+
+    pub fn get_last_child_from_block(&self) -> Option<BlockRef> {
+        self._get_last_child_from_block(None, &mut HashSet::new())
+    }
+
+    fn _get_last_child_from_block(
+        &self,
+        self_ref: Option<BlockRef>,
+        seen_blocks: &mut HashSet<usize>,
+    ) -> Option<BlockRef> {
+        if seen_blocks.contains(&self.block_id) {
+            return None;
+        }
+        seen_blocks.insert(self.block_id);
+        // If fall side, get last child from fall
+        let mut fall_block = None;
+        if let Some(fall) = self.fall_through.clone() {
+            fall_block = Some(fall.clone());
+        }
+
+        let last_fall_child = match fall_block {
+            Some(fall) => fall
+                .borrow()
+                ._get_last_child_from_block(Some(fall.clone()), seen_blocks),
+            None => None,
+        };
+
+        let mut branch_block = None;
+        if let Some(branch) = self.branch.clone() {
+            branch_block = Some(branch.clone());
+        }
+
+        let last_branch_child = match branch_block {
+            Some(branch) => branch
+                .borrow()
+                ._get_last_child_from_block(Some(branch.clone()), seen_blocks),
+            None => None,
+        };
+
+        // Compare last fall child and last branch child, return the one with the highest block ID
+        match (last_fall_child, last_branch_child) {
+            (Some(fall), Some(branch)) => {
+                if fall.borrow().block_id > branch.borrow().block_id {
+                    Some(fall)
+                } else {
+                    Some(branch)
+                }
+            }
+            (Some(fall), None) => Some(fall),
+            (None, Some(branch)) => Some(branch),
+            (None, None) => self_ref,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -288,4 +345,20 @@ impl BlockManager {
             .borrow_mut()
             .add_instruction(IR::Const(val))
     }
+}
+
+pub fn get_block_fall_through_ref(block: BlockRef) -> Option<BlockRef> {
+    let mut fall_through = None;
+    if let Some(fall) = block.borrow().fall_through.clone() {
+        fall_through = Some(fall);
+    }
+    fall_through
+}
+
+pub fn get_block_branch_ref(block: BlockRef) -> Option<BlockRef> {
+    let mut branch_block = None;
+    if let Some(branch) = block.borrow().branch.clone() {
+        branch_block = Some(branch);
+    }
+    branch_block
 }

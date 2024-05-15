@@ -40,20 +40,6 @@ impl Tokenizer {
         }
     }
 
-    fn get_next_tok_char(&mut self) -> char {
-        let mut c = self.reader.next_char();
-        while c == ' ' || c == '\t' || c == '\n' {
-            c = self.reader.next_char();
-        }
-        c
-    }
-
-    pub fn preview_next_char(&mut self) -> char {
-        let c = self.get_next_tok_char();
-        self.reader.rewind_once();
-        c
-    }
-
     fn match_str(&mut self, s: &str) -> bool {
         let mut i = 0;
         for c in s.chars() {
@@ -84,26 +70,6 @@ impl Tokenizer {
             self.reader.rewind_once();
         }
         self.str_to_ident(s)
-    }
-
-    pub fn get_number(&mut self) -> Integer {
-        let mut num: i32 = 0;
-
-        let mut c = self.reader.next_char();
-        while !self.reader.is_eof() && is_whitespace(c) {
-            c = self.reader.next_char();
-        }
-
-        if self.reader.is_eof() {
-            panic!("Wanted identifier, but found EOF");
-        } else {
-            while '0' <= c && c <= '9' {
-                num = num * 10 + (c.to_digit(10).unwrap()) as i32;
-                c = self.reader.next_char();
-            }
-            self.reader.rewind_once();
-        }
-        num
     }
 
     pub fn preview_next(&mut self) -> Token {

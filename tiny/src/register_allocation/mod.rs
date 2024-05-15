@@ -1,1 +1,1 @@
-pub mod allocate;
+pub mod allocator;

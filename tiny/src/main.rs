@@ -1,7 +1,9 @@
+#![allow(unused)] // TODO remove this
+
 use crate::{
     ir::{builder::IrBuilder, visualization::graph::Graph},
     parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
-    register_allocation::allocate::Allocator,
+    register_allocation::allocator::Allocator,
 };
 
 mod ir;
@@ -63,7 +65,7 @@ fn main() {
 
     println!("Allocating registers...");
 
-    // let allocator = Allocator::new(6);
+    let mut allocator = Allocator::new(6);
 
-    // allocator.
+    allocator.allocate(ctx);
 }
