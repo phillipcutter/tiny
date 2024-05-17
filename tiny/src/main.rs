@@ -1,11 +1,13 @@
 #![allow(unused)] // TODO remove this
 
 use crate::{
+    codegen::arm64::gen::GenContext,
     ir::{builder::IrBuilder, visualization::graph::Graph},
     parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
     register_allocation::allocator::Allocator,
 };
 
+mod codegen;
 mod ir;
 mod parser;
 mod register_allocation;
@@ -50,7 +52,7 @@ fn main() {
     // Write to file
     use std::fs::File;
     use std::io::Write;
-    let mut graph_file = File::create("graph.dot").unwrap();
+    let mut graph_file = File::create("./test/graph.dot").unwrap();
     graph_file.write_all(res.as_bytes()).unwrap();
 
     let graph_filename = format!("./test/graph/{}.dot", filename);
@@ -67,5 +69,25 @@ fn main() {
 
     let mut allocator = Allocator::new(6);
 
-    allocator.allocate(ctx);
+    let assignments = allocator.allocate(&ctx);
+
+    let mut gen = GenContext::new(assignments);
+
+    let res = gen.gen(&ctx);
+
+    // Print out asm
+    // println!("{}", res);
+
+    // Write to file
+    let asm_filename = format!("./test/asm/{}.s", filename);
+    let path = std::path::Path::new(&asm_filename);
+    let prefix = path.parent().unwrap();
+    std::fs::create_dir_all(prefix).unwrap();
+
+    let mut asm_output = File::create(&asm_filename).unwrap();
+    asm_output.write_all(res.as_bytes()).unwrap();
+
+    // Also write to test/out.s
+    let mut asm_output = File::create("./test/out.s").unwrap();
+    asm_output.write_all(res.as_bytes()).unwrap();
 }

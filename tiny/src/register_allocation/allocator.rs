@@ -28,7 +28,7 @@ impl Allocator {
         }
     }
 
-    pub fn allocate(&mut self, ctx: ProgramContext) -> HashMap<usize, usize> {
+    pub fn allocate(&mut self, ctx: &ProgramContext) -> HashMap<usize, usize> {
         // TODO what do we do if we have an instruction that goes unused (no reference?)
 
         // Traverse to bottom (block with largest block_id)
@@ -37,43 +37,42 @@ impl Allocator {
         // Build interference graph from bottom, upwards, building down as needed too
         self.build_graph_upwards(bottom.unwrap(), &mut HashSet::new());
 
-        println!("Finished adding edges");
-        dbg!(&self);
+        println!("Finished building interference graph");
+        // dbg!(&self);
 
         // Assign registers
         dbg!(self.get_assignments())
     }
 
     fn get_assignments(&mut self) -> HashMap<usize, usize> {
-        // TODO this is a very basic allocator, and should be improved
-        // It does not handle Phi statements, and requires more registers than the max instr ID
-
-        // Returns a hashmap of value ID to register ID
+        // TODO simple greedy coloring algorithm, should be analyzed/optimized
+        let mut stack = self.nodes.iter().cloned().collect::<Vec<_>>();
         let mut assignments = HashMap::new();
 
-        // Sort nodes by degree
-        let mut nodes: Vec<_> = self.nodes.iter().collect();
-        nodes.sort_by(|a, b| {
-            let a_degree = self.edges.get(a).map(|x| x.len()).unwrap_or(0);
-            let b_degree = self.edges.get(b).map(|x| x.len()).unwrap_or(0);
-            b_degree.cmp(&a_degree)
-        });
+        while let Some(node) = stack.pop() {
+            let mut available_colors = (0..self.register_count).collect::<HashSet<_>>();
 
-        // Assign registers
-        let mut registers = vec![None; self.register_count];
-        for &node in nodes.iter() {
-            let mut used_registers = HashSet::new();
-            for &neighbor in self.edges.get(node).unwrap_or(&HashSet::new()) {
-                if let Some(register) = registers[neighbor] {
-                    used_registers.insert(register);
+            if let Some(neighbors) = self.edges.get(&node) {
+                for neighbor in neighbors {
+                    if let Some(&color) = assignments.get(neighbor) {
+                        available_colors.remove(&color);
+                    }
                 }
             }
 
-            let register = (0..self.register_count)
-                .find(|&x| !used_registers.contains(&x))
-                .unwrap();
-            registers[*node] = Some(register);
-            assignments.insert(*node, register);
+            if let Some(&color) = available_colors.iter().next() {
+                assignments.insert(node, color);
+            } else {
+                stack.push(node);
+            }
+        }
+
+        for (&target, &(left, right)) in &self.phi_targets {
+            if let (Some(&left_color), Some(&right_color)) =
+                (assignments.get(&left), assignments.get(&right))
+            {
+                assignments.insert(target, std::cmp::min(left_color, right_color));
+            }
         }
 
         assignments

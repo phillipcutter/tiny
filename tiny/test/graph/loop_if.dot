@@ -13,10 +13,10 @@ digraph G {
 	bb4 [shape=record, label="<b>join\nBB4| {13: (x) phi (11) (31)|14: (y) phi (12) (32)|15: (j) phi (6) (33)|17: cmp (15) (16)|18: bge (17) (37)}"];
 	bb6 [shape=record, label="<b>BB6| {22: add (15) (10)|23: write (22)|24: write (22)|25: cmp (11) (19)|26: beq (25) (27)}"];
 	bb8 [shape=record, label="<b>BB8| {27: write (22)|28: write (22)}"];
-	bb9 [shape=record, label="<b>join\nBB9| {29: (x) phi (2) (22)|34: bra (33)}"];
+	bb9 [shape=record, label="<b>join\nBB9| {29: (x) phi (2) (22)|34: bra (31)}"];
 	bb11 [shape=record, label="<b>join\nBB11| {31: (x) phi (29) (13)|32: (y) phi (11) (14)|33: (j) phi (22) (15)|36: bra (13)}"];
-	bb7 [shape=record, label="<b>BB7| {30: bra (31)}"];
-	bb9 [shape=record, label="<b>join\nBB9| {29: (x) phi (2) (22)|34: bra (33)}"];
+	bb7 [shape=record, label="<b>BB7| {30: bra (29)}"];
+	bb9 [shape=record, label="<b>join\nBB9| {29: (x) phi (2) (22)|34: bra (31)}"];
 	bb0:s -> bb1:n ;
 	bb1:s -> bb2:n ;
 	bb2:s -> bb13:n [color=red, label="branch"];
