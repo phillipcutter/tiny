@@ -37,11 +37,11 @@ impl Allocator {
         // Build interference graph from bottom, upwards, building down as needed too
         self.build_graph_upwards(bottom.unwrap(), &mut HashSet::new());
 
-        println!("Finished building interference graph");
+        // println!("Finished building interference graph");
         // dbg!(&self);
 
         // Assign registers
-        dbg!(self.get_assignments())
+        self.get_assignments()
     }
 
     fn get_assignments(&mut self) -> HashMap<usize, usize> {

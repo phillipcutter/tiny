@@ -1,0 +1,4 @@
+main
+var a; {
+    call OutputNum(3 + 4);
+}.

@@ -15,17 +15,17 @@ _start:
 
 bb1:
     BL InputNum
-    MOV X3, X17
-    CMP X3, X2
+    MOV X4, X17
+    CMP X4, #10
     BGE bb3
+bb2:
+    MOV X4, #10
     B bb4
-    BL exit
 bb3:
-    MOV X17, X2
-    BL OutputNum
 bb4:
-    MOV X17, X2
+    MOV X17, X4
     BL OutputNum
+    BL exit
 
 
 exit:
@@ -60,6 +60,7 @@ InputNum:
     ADRP    X10, num@PAGE
     ADD X10, X10, num@PAGEOFF
     LDR X17, [X10]
+    AND X17, X17, #0xFFFFFFFF   // Clear the upper 32 bits of X17
 
     // Restore X0-X16, link register, and frame pointer
     LDR X16, [SP], #16

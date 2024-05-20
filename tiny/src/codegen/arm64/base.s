@@ -47,6 +47,8 @@ InputNum:
     ADRP    X10, num@PAGE
     ADD X10, X10, num@PAGEOFF
     LDR X17, [X10]
+    AND X17, X17, #0xFFFFFFFF   // Clear the upper 32 bits of X17
+    SXTW X17, W17              // Sign extend the lower 32 bits to 64 bits
 
     // Restore X0-X16, link register, and frame pointer
     LDR X16, [SP], #16
@@ -100,6 +102,6 @@ OutputNum:
 .balign 4
 num:    .word 32
 .balign 4
-input_format:   .asciz "%d"
+input_format:   .asciz "%u"
 .balign 4
 output_format:  .asciz "%d\n"

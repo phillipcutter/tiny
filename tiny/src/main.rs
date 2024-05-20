@@ -1,5 +1,7 @@
 #![allow(unused)] // TODO remove this
 
+use std::process::Command;
+
 use crate::{
     codegen::arm64::gen::GenContext,
     ir::{builder::IrBuilder, visualization::graph::Graph},
@@ -18,7 +20,7 @@ static COMPILER_CSE: bool = true;
 fn main() {
     println!("tiny compiler v0.01 by Phillip Cutter");
     println!("");
-    let filename = "simple_if";
+    let filename = "simple_loop";
     let reader = FileReader::new(format!("./test/programs/{}.tiny", filename).into());
     let mut tokenizer = Tokenizer::new(reader);
     let mut main;
@@ -71,6 +73,8 @@ fn main() {
 
     let assignments = allocator.allocate(&ctx);
 
+    dbg!(assignments.clone());
+
     let mut gen = GenContext::new(assignments);
 
     let res = gen.gen(&ctx);
@@ -90,4 +94,33 @@ fn main() {
     // Also write to test/out.s
     let mut asm_output = File::create("./test/out.s").unwrap();
     asm_output.write_all(res.as_bytes()).unwrap();
+
+    // Cd into test and run `make` to compile the asm
+    println!("ASM written to {}", asm_filename);
+    println!("ASM written to ./test/out.s");
+    println!("\nCompiling asm...");
+
+    let res = Command::new("make")
+        .current_dir("./test")
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .expect("failed to compile asm");
+
+    // If compilation failed, print error
+    if !res.status.success() {
+        println!("Compilation failed");
+        return;
+    }
+
+    println!("\nRunning compiled binary...");
+
+    // Run the compiled binary, stream stdout/stdin/stderr to parent process
+    let output = Command::new("./test/out")
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .expect("failed to execute process");
 }

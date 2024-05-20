@@ -165,6 +165,13 @@ impl IR {
             _ => None,
         }
     }
+
+    pub fn get_const_val(&self) -> Option<&i32> {
+        match self {
+            IR::Const(ref x) => Some(x),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for IR {
