@@ -103,7 +103,10 @@ impl BasicBlock {
     }
 
     pub fn get_assignment_panic(&self, var: usize) -> usize {
-        self.get_assignment(var).unwrap_or(0)
+        self.get_assignment(var).unwrap_or_else(|| {
+            println!("WARN: variable {} accessed before assignment", var);
+            1 // Constant 0
+        })
     }
 
     pub fn get_assignments_up_to(&self, block_id: usize) -> HashMap<usize, usize> {

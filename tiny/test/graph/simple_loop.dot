@@ -1,10 +1,10 @@
 digraph G {
-	bb0 [shape=record, label="<b>BB0| {3: const #10|7: const #1}"];
-	bb1 [shape=record, label="<b>BB1| {1: read}"];
-	bb2 [shape=record, label="<b>join\nBB2| {2: (i) phi (8) (1)|4: cmp (2) (3)|5: bge (4) (10)}"];
-	bb4 [shape=record, label="<b>BB4| {10: write (2)}"];
-	bb3 [shape=record, label="<b>BB3| {6: write (2)|8: add (2) (7)|9: bra (2)}"];
-	bb2 [shape=record, label="<b>join\nBB2| {2: (i) phi (8) (1)|4: cmp (2) (3)|5: bge (4) (10)}"];
+	bb0 [shape=record, label="<b>BB0| {1: const #0|4: const #10|8: const #1}"];
+	bb1 [shape=record, label="<b>BB1| {2: read}"];
+	bb2 [shape=record, label="<b>join\nBB2| {3: (i) phi (9) (2)|5: cmp (3) (4)|6: bge (5) (11)}"];
+	bb4 [shape=record, label="<b>BB4| {11: write (3)}"];
+	bb3 [shape=record, label="<b>BB3| {7: write (3)|9: add (3) (8)|10: bra (3)}"];
+	bb2 [shape=record, label="<b>join\nBB2| {3: (i) phi (9) (2)|5: cmp (3) (4)|6: bge (5) (11)}"];
 	bb0:s -> bb1:n ;
 	bb1:s -> bb2:n ;
 	bb2:s -> bb4:n [color=red, label="branch"];

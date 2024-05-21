@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::ir::{
     basic_block::{get_block_branch_ref, get_block_fall_through_ref, BlockRef},
@@ -6,84 +6,167 @@ use crate::ir::{
     program_context::ProgramContext,
 };
 
+#[derive(Debug, Clone)]
+struct Graph {
+    nodes: BTreeSet<usize>,
+    edges: BTreeMap<usize, BTreeSet<usize>>,
+}
+
+impl Graph {
+    pub fn is_safe(&self, node: usize, color: usize, num_colors: usize) -> bool {
+        if let Some(neighbors) = self.edges.get(&node) {
+            for &neighbor in neighbors {
+                if color == neighbor % num_colors {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    pub fn remove_node(&mut self, node: usize) {
+        self.nodes.remove(&node);
+        self.edges.remove(&node);
+        for (_, neighbors) in self.edges.iter_mut() {
+            neighbors.remove(&node);
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Allocator {
     register_count: usize,
-    seen_blocks: HashSet<usize>,
-    nodes: HashSet<usize>,
-    edges: HashMap<usize, HashSet<usize>>,
+    seen_blocks: BTreeSet<usize>,
+
+    graph: Graph,
 
     // key will be target, value will be left and right
-    phi_targets: HashMap<usize, (usize, usize)>,
+    phi_targets: BTreeMap<usize, (usize, usize)>,
+
+    instr_map: BTreeMap<usize, IR>,
+
+    // Any block that branches to block (key) must add all values in the set (value) to its live set
+    branch_live_set: BTreeMap<usize, BTreeSet<usize>>,
 }
 
 impl Allocator {
     pub fn new(register_count: usize) -> Self {
         Allocator {
             register_count,
-            seen_blocks: HashSet::new(),
-            nodes: HashSet::new(),
-            edges: HashMap::new(),
-            phi_targets: HashMap::new(),
+            seen_blocks: BTreeSet::new(),
+            graph: Graph {
+                nodes: BTreeSet::new(),
+                edges: BTreeMap::new(),
+            },
+            phi_targets: BTreeMap::new(),
+            instr_map: BTreeMap::new(),
+            branch_live_set: BTreeMap::new(),
         }
     }
 
-    pub fn allocate(&mut self, ctx: &ProgramContext) -> HashMap<usize, usize> {
+    pub fn allocate(&mut self, ctx: &ProgramContext) -> BTreeMap<usize, usize> {
         // TODO what do we do if we have an instruction that goes unused (no reference?)
 
         // Traverse to bottom (block with largest block_id)
         let bottom = ctx.main.first_block.borrow().get_last_child_from_block();
 
         // Build interference graph from bottom, upwards, building down as needed too
-        self.build_graph_upwards(bottom.unwrap(), &mut HashSet::new());
+        self.build_graph_upwards(bottom.unwrap(), &mut BTreeSet::new());
+
+        self.remove_cmps();
+        self.remove_consts();
 
         // println!("Finished building interference graph");
-        // dbg!(&self);
+        dbg!(&self);
 
         // Assign registers
         self.get_assignments()
     }
 
-    fn get_assignments(&mut self) -> HashMap<usize, usize> {
-        // TODO simple greedy coloring algorithm, should be analyzed/optimized
-        let mut stack = self.nodes.iter().cloned().collect::<Vec<_>>();
-        let mut assignments = HashMap::new();
+    fn remove_cmps(&mut self) {
+        for (id, instr) in self.instr_map.iter() {
+            if let IR::Cmp { .. } = instr {
+                self.graph.remove_node(*id);
+            }
+        }
+    }
 
-        dbg!(&self.nodes);
-        // dbg!(&self.edges);
-        // debug max edges
-        dbg!(self.edges.iter().map(|(k, v)| v.len()).max());
+    fn remove_consts(&mut self) {
+        for (id, instr) in self.instr_map.iter() {
+            if let IR::Const { .. } = instr {
+                self.graph.remove_node(*id);
+            }
+        }
+    }
 
-        while let Some(node) = stack.pop() {
-            let mut available_colors = (0..self.register_count).collect::<HashSet<_>>();
+    fn get_assignments(&mut self) -> BTreeMap<usize, usize> {
+        let mut assignments = BTreeMap::new();
+        // Naive assignment
+        // for (i, val) in self.graph.nodes.iter().enumerate() {
+        //     assignments.insert(*val, i);
+        // }
+        // return assignments;
 
-            if let Some(neighbors) = self.edges.get(&node) {
-                for neighbor in neighbors {
-                    if let Some(&color) = assignments.get(neighbor) {
-                        available_colors.remove(&color);
-                    }
+        let mut available_registers: BTreeSet<usize> = (0..self.register_count).collect();
+
+        while !self.graph.nodes.is_empty() {
+            let mut node_to_remove = None;
+            for &node in &self.graph.nodes {
+                // If node has fewer edges than available registers, remove it
+                if self.graph.edges.get(&node).map_or(0, |edges| edges.len())
+                    < available_registers.len()
+                {
+                    node_to_remove = Some(node);
+                    break;
                 }
             }
 
-            if let Some(&color) = available_colors.iter().next() {
-                assignments.insert(node, color);
-            } else {
-                stack.push(node);
-            }
-        }
+            // If there is a node to remove, remove it and assign a register, otherwise panic
+            if let Some(node) = node_to_remove {
+                self.graph.nodes.remove(&node);
+                let mut used_registers = BTreeSet::new();
+                if let Some(edges) = self.graph.edges.get(&node) {
+                    for &neighbor in edges {
+                        if let Some(&reg) = assignments.get(&neighbor) {
+                            used_registers.insert(reg);
+                        }
+                    }
+                }
 
-        for (&target, &(left, right)) in &self.phi_targets {
-            if let (Some(&left_color), Some(&right_color)) =
-                (assignments.get(&left), assignments.get(&right))
-            {
-                assignments.insert(target, std::cmp::min(left_color, right_color));
+                let mut register = *available_registers
+                    .difference(&used_registers)
+                    .next()
+                    .unwrap();
+
+                // If node is a phi, check if either left or right is assigned a register
+                // If so, use that register if it is not in used_registers
+                // If neither are assigned, use the first available register
+                if let Some(&(left, right)) = self.phi_targets.get(&node) {
+                    if let Some(&left_reg) = assignments.get(&left) {
+                        if !used_registers.contains(&left_reg) {
+                            register = left_reg;
+                        }
+                    } else if let Some(&right_reg) = assignments.get(&right) {
+                        if !used_registers.contains(&right_reg) {
+                            register = right_reg;
+                        }
+                    } else {
+                        // panic!("Neither left nor right of phi is assigned a register");
+                        register = *available_registers.iter().next().unwrap();
+                    }
+                }
+
+                assignments.insert(node, register);
+                available_registers.remove(&register);
+            } else {
+                panic!("Unable to allocate registers");
             }
         }
 
         assignments
     }
 
-    fn build_graph_upwards(&mut self, block: BlockRef, live_set: &mut HashSet<usize>) {
+    fn build_graph_upwards(&mut self, block: BlockRef, live_set: &mut BTreeSet<usize>) {
         let block_id = block.borrow().block_id;
 
         // Start at bottom of block's instructions, add/remove to live set, continue upwards
@@ -92,12 +175,18 @@ impl Allocator {
             // Remove i from live set
             live_set.remove(id);
 
+            self.instr_map.insert(*id, instr.clone());
+
             // Add edges between every value in live set
             for l in live_set.iter() {
-                self.nodes.insert(*l);
+                self.graph.nodes.insert(*l);
                 for r in live_set.iter() {
                     if l != r {
-                        self.edges.entry(*l).or_insert(HashSet::new()).insert(*r);
+                        self.graph
+                            .edges
+                            .entry(*l)
+                            .or_insert(BTreeSet::new())
+                            .insert(*r);
                     }
                 }
             }
@@ -105,11 +194,21 @@ impl Allocator {
             // If instruction is a phi, add to phi_targets
             if let IR::Phi(l, r) = instr {
                 self.phi_targets.insert(*id, (*l, *r));
-            }
 
-            // Add instruction arguments to live set
-            live_set.extend(instr.get_assignment_args());
-            self.nodes.extend(instr.get_assignment_args());
+                // Right param (fall) becomes part of live_set
+                live_set.insert(*r);
+                self.graph.nodes.insert(*r);
+
+                // Left param will be tracked in branch_live_set for branch side to add to its live_set
+                self.branch_live_set
+                    .entry(block_id)
+                    .or_insert(BTreeSet::new())
+                    .insert(*l);
+            } else {
+                // Add instruction arguments to live set
+                live_set.extend(instr.get_assignment_args());
+                self.graph.nodes.extend(instr.get_assignment_args());
+            }
         }
 
         if self.seen_blocks.contains(&block_id) {
@@ -123,10 +222,17 @@ impl Allocator {
         }
 
         if let Some(fall_through) = get_block_fall_through_ref(block.clone()) {
-            self.build_graph_upwards(fall_through, &mut HashSet::new());
+            self.build_graph_upwards(fall_through, &mut BTreeSet::new());
         }
         if let Some(branch) = get_block_branch_ref(block.clone()) {
-            self.build_graph_upwards(branch, &mut HashSet::new());
+            // Check self.branch_live_set for live values from phi instructions
+            let mut branch_live_set = self
+                .branch_live_set
+                .remove(&block_id)
+                .unwrap_or_default()
+                .clone();
+
+            self.build_graph_upwards(branch, &mut branch_live_set);
         }
     }
 }

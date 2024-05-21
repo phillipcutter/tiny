@@ -51,6 +51,8 @@ impl IrBuilder {
         // First, emit comparison instruction
         let cmp_res = block.add_instruction(IR::Cmp(left_res, right_res));
 
+        dbg!(relation);
+
         // Then, emit branch instruction
         match relation.op {
             RelationToken::Equals => block.add_instruction(IR::Bne(cmp_res, branch_to)),
@@ -102,7 +104,7 @@ impl IrBuilder {
 
     pub fn build_program_context(&mut self, main: MainFunc) -> ProgramContext {
         // // Add constant #0
-        // let const_zero = self.manager.add_constant(0);
+        let const_zero = self.manager.add_constant(0);
         //
         // // Populate assignment table from MainFunc var declarations
         // for var in main.global_vars.iter() {

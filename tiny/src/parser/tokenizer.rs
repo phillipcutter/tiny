@@ -132,9 +132,9 @@ impl Tokenizer {
                 '>' => {
                     c = self.reader.next_char();
                     if c == '=' {
-                        Ok(Token::LessThanEqual)
+                        Ok(Token::GreaterThanEqual)
                     } else if is_whitespace(c) {
-                        Ok(Token::LessThan)
+                        Ok(Token::GreaterThan)
                     } else {
                         // Otherwise, treat next char as token and backup
                         self.reader.rewind_once();

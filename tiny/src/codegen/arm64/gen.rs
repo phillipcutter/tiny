@@ -1,4 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    iter::Map,
+};
 
 use crate::ir::{
     basic_block::{get_block_branch_ref, get_block_fall_through_ref, BlockRef},
@@ -20,10 +23,10 @@ pub struct GenContext {
 }
 
 impl GenContext {
-    pub fn new(register_assignments: HashMap<usize, usize>) -> GenContext {
+    pub fn new(register_assignments: BTreeMap<usize, usize>) -> GenContext {
         GenContext {
             instr_blocks: HashMap::new(),
-            register_assignments,
+            register_assignments: register_assignments.into_iter().collect(),
             block_map: HashMap::new(),
             constant_block: None,
             join_want_list: HashMap::new(),
@@ -40,7 +43,7 @@ impl GenContext {
             &mut HashSet::new(),
         );
 
-        dbg!(self.join_want_list.clone());
+        // dbg!(self.join_want_list.clone());
 
         // Insert instructions starting at first basic block (0th is reserved for constants)
         self.insert_instrs(
@@ -63,7 +66,7 @@ impl GenContext {
             }
         }
 
-        dbg!(&self.join_want_list);
+        // dbg!(&self.join_want_list);
 
         // Replace base assembly with generated assembly
         let mut asm = BASE_ASM.to_string();
@@ -275,19 +278,22 @@ impl GenContext {
             .unwrap_or(instrs.len());
 
         // Add any necessary moves for Phi statements in next join-block
-        for (from, to) in self
-            .join_want_list
-            .get(&block_id)
-            .unwrap_or(&Vec::new())
-            .iter()
-        {
-            // Get register for from and to
-            let from_val = self.get_val(from);
-            let to_val = self.get_val(to);
+        if let Some(block_join_list) = self.join_want_list.get(&block_id) {
+            // Sort block_join_list by ascending order of from register
+            let mut block_join_list = block_join_list.iter().collect::<Vec<_>>();
+            block_join_list.sort_by(|(a, _), (b, _)| b.cmp(a));
+            for (from, to) in block_join_list {
+                // Get register for from and to
+                let from_val = self.get_val(&from);
+                let to_val = self.get_val(&to);
 
-            // If not in same register, add move
-            if from_val != to_val {
-                instrs.insert(last_instr_index, format!("MOV {}, {}", to_val, from_val));
+                // If not in same register, add move
+                if from_val != to_val {
+                    instrs.insert(
+                        last_instr_index,
+                        format!("MOV {to_val}, {from_val} // Move val from {from} to {to}"),
+                    );
+                }
             }
         }
 

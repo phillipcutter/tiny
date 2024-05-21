@@ -15,18 +15,17 @@ _start:
 
 bb1:
     BL InputNum
-    MOV X5, X17
-    MOV X4, X5
+    MOV X0, X17
 bb2:
-    CMP X4, #10
+    CMP X0, #10
     BGE bb4
 bb3:
-    MOV X17, X4
+    MOV X17, X0
     BL OutputNum
-    ADD X4, X4, #1
+    ADD X0, X0, #1
     B bb2
 bb4:
-    MOV X17, X4
+    MOV X17, X0
     BL OutputNum
     BL exit
 
