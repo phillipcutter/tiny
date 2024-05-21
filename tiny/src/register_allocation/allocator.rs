@@ -81,13 +81,6 @@ impl Allocator {
     fn build_graph_upwards(&mut self, block: BlockRef, live_set: &mut HashSet<usize>) {
         let block_id = block.borrow().block_id;
 
-        if let Some(fall_through) = get_block_fall_through_ref(block.clone()) {
-            self.build_graph_upwards(fall_through, &mut HashSet::new());
-        }
-        if let Some(branch) = get_block_branch_ref(block.clone()) {
-            self.build_graph_upwards(branch, &mut HashSet::new());
-        }
-
         // Start at bottom of block's instructions, add/remove to live set, continue upwards
         for (id, instr) in block.borrow().instructions.iter().rev() {
             // println!("{} instr {:?}", id, instr);
@@ -122,6 +115,13 @@ impl Allocator {
         // Continue upwards with current live set
         if let Some(parent) = block.borrow().prev_block.clone() {
             self.build_graph_upwards(parent, live_set);
+        }
+
+        if let Some(fall_through) = get_block_fall_through_ref(block.clone()) {
+            self.build_graph_upwards(fall_through, &mut HashSet::new());
+        }
+        if let Some(branch) = get_block_branch_ref(block.clone()) {
+            self.build_graph_upwards(branch, &mut HashSet::new());
         }
     }
 }

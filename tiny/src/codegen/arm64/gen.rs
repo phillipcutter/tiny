@@ -35,7 +35,12 @@ impl GenContext {
         self.constant_block = Some(program.main.first_block.clone());
 
         // Iterate over all blocks, process Phis and create join-want-list
-        self.process_phis(get_block_fall_through_ref(program.main.first_block.clone()).unwrap());
+        self.process_phis(
+            get_block_fall_through_ref(program.main.first_block.clone()).unwrap(),
+            &mut HashSet::new(),
+        );
+
+        dbg!(self.join_want_list.clone());
 
         // Insert instructions starting at first basic block (0th is reserved for constants)
         self.insert_instrs(
@@ -44,8 +49,8 @@ impl GenContext {
         );
 
         // Add branch to exit at last block
-        let last_block = self.instr_blocks.values().map(|x| x.len()).max().unwrap();
-        self.get_instr_block_mut(last_block).push("BL exit".into());
+        let last_block = self.instr_blocks.keys().max().unwrap();
+        self.get_instr_block_mut(*last_block).push("BL exit".into());
 
         // Build assembly into string
         let mut generated_asm = String::new();
@@ -66,8 +71,13 @@ impl GenContext {
         asm
     }
 
-    fn process_phis(&mut self, block: BlockRef) {
+    fn process_phis(&mut self, block: BlockRef, processed_blocks: &mut HashSet<usize>) {
         let block_id = block.borrow().block_id;
+
+        if processed_blocks.contains(&block_id) {
+            return;
+        }
+        processed_blocks.insert(block_id);
 
         // If fall-through, look at Phis and add to want-list
         if let Some(fall_through) = get_block_fall_through_ref(block.clone()) {
@@ -82,7 +92,7 @@ impl GenContext {
                 }
             }
             // Continue
-            self.process_phis(fall_through);
+            self.process_phis(fall_through, processed_blocks);
         }
 
         // If branch, look at Phis and add to want-list
@@ -98,7 +108,7 @@ impl GenContext {
                 }
             }
             // Continue
-            self.process_phis(branch);
+            self.process_phis(branch, processed_blocks);
         }
     }
 
@@ -138,11 +148,11 @@ impl GenContext {
         let target_reg = self.get_reg(target);
         let mut res = Vec::new();
 
-        let mut ensure_is_reg = |x: &usize| {
+        let mut ensure_is_reg = |x: &usize, reg: usize| {
             if let Some(const_val) = self.get_const(x) {
                 (
-                    vec![format!("MOV X{}, {}", target_reg, const_val)],
-                    format!("X{}", target_reg),
+                    vec![format!("MOV X{}, {}", reg, const_val)],
+                    format!("X{}", reg),
                 )
             } else {
                 (vec![], self.get_val(x))
@@ -157,7 +167,7 @@ impl GenContext {
             ],
             IR::WriteNL => vec![format!("BL OutputNewline")],
             IR::Add(x, y) => {
-                let (mut l, x) = ensure_is_reg(x);
+                let (mut l, x) = ensure_is_reg(x, target_reg);
                 l.extend(vec![format!(
                     "ADD X{target_reg}, {}, {}",
                     x,
@@ -166,7 +176,7 @@ impl GenContext {
                 l
             }
             IR::Sub(x, y) => {
-                let (mut l, x) = ensure_is_reg(x);
+                let (mut l, x) = ensure_is_reg(x, target_reg);
                 l.extend(vec![format!(
                     "SUB X{target_reg}, {}, {}",
                     x,
@@ -175,21 +185,17 @@ impl GenContext {
                 l
             }
             IR::Div(x, y) => {
-                let (mut l, x) = ensure_is_reg(x);
-                l.extend(vec![format!(
-                    "SDIV X{target_reg}, {}, {}",
-                    x,
-                    self.get_val(y)
-                )]);
+                let (mut l, x) = ensure_is_reg(x, target_reg);
+                let (mut r, y) = ensure_is_reg(y, 19);
+                l.extend(r);
+                l.extend(vec![format!("SDIV X{target_reg}, {}, {}", x, y,)]);
                 l
             }
             IR::Mul(x, y) => {
-                let (mut l, x) = ensure_is_reg(x);
-                l.extend(vec![format!(
-                    "MUL X{target_reg}, {}, {}",
-                    x,
-                    self.get_val(y)
-                )]);
+                let (mut l, x) = ensure_is_reg(x, target_reg);
+                let (mut r, y) = ensure_is_reg(y, 19);
+                l.extend(r);
+                l.extend(vec![format!("MUL X{target_reg}, {}, {}", x, y,)]);
                 l
             }
             IR::Cmp(x, y) => vec![
@@ -262,9 +268,10 @@ impl GenContext {
         // Get index of last instr or branch, to insert MOVs before branch
         let last_instr_index = instrs
             .iter()
+            .rev()
             .enumerate()
-            .find(|(_, instr)| instr.starts_with("B"))
-            .map(|(i, _)| i)
+            .find(|(_, instr)| instr.starts_with("B") && !instr.starts_with("BL"))
+            .map(|(i, _)| instrs.len() - i - 1)
             .unwrap_or(instrs.len());
 
         // Add any necessary moves for Phi statements in next join-block

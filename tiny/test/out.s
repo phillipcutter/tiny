@@ -14,11 +14,20 @@ _start:
     BL exit
 
 bb1:
-    MOV X0, #3
-    ADD X0, X0, #4
+    BL InputNum
+    MOV X0, X17
+bb2:
+    CMP X0, #10
+    BGE bb4
+bb3:
     MOV X17, X0
     BL OutputNum
+    ADD X3, X0, #1
+    MOV X0, X3
+    B bb2
 bb4:
+    MOV X17, X0
+    BL OutputNum
     BL exit
 
 

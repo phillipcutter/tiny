@@ -259,7 +259,7 @@ impl IrBuilder {
                 .for_each(|(id, instr)| match instr {
                     IR::Phi(l, r) => {
                         if *id == original_var_val {
-                            *r = val;
+                            *l = val;
                         }
                     }
                     _ => {}
