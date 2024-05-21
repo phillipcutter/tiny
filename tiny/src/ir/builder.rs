@@ -53,8 +53,8 @@ impl IrBuilder {
 
         // Then, emit branch instruction
         match relation.op {
-            RelationToken::Equals => block.add_instruction(IR::Beq(cmp_res, branch_to)),
-            RelationToken::NotEquals => block.add_instruction(IR::Bne(cmp_res, branch_to)),
+            RelationToken::Equals => block.add_instruction(IR::Bne(cmp_res, branch_to)),
+            RelationToken::NotEquals => block.add_instruction(IR::Beq(cmp_res, branch_to)),
             RelationToken::LessThan => block.add_instruction(IR::Bge(cmp_res, branch_to)),
             RelationToken::LessThanEqual => block.add_instruction(IR::Bgt(cmp_res, branch_to)),
             RelationToken::GreaterThan => block.add_instruction(IR::Ble(cmp_res, branch_to)),
@@ -192,7 +192,7 @@ impl IrBuilder {
                     prev_block
                         .borrow_mut()
                         .get_mut_ir_at_id(rel_branch_instr_id)
-                        .set_branch_target(else_block.borrow().first_instr_id());
+                        .set_branch_target(else_block.borrow_mut().first_instr_id());
                 }
                 Statement::WhileStatement(rel, stmts) => {
                     // Generate new fall-through "header" block
@@ -267,9 +267,10 @@ impl IrBuilder {
         }
 
         // Create bra instruction at the end of body_block
+        let first_instr_id = header_block.borrow_mut().first_instr_id();
         body_block
             .borrow_mut()
-            .add_instruction(IR::Bra(header_block.borrow().first_instr_id()));
+            .add_instruction(IR::Bra(first_instr_id));
         body_block.borrow_mut().branch = Some(header_block.clone());
 
         // Create new block for rest of program, update header_block branch
@@ -281,6 +282,7 @@ impl IrBuilder {
         self.remove_duplicated_phis(header_block.clone());
 
         // Update branch
+        dbg!(&header_block.borrow().instructions);
         header_block
             .borrow_mut()
             .instructions
@@ -531,7 +533,7 @@ impl IrBuilder {
 
         fall_through
             .borrow_mut()
-            .add_instruction(IR::Bra(block.borrow().first_instr_id()));
+            .add_instruction(IR::Bra(block.borrow_mut().first_instr_id()));
         fall_through.borrow_mut().branch = Some((*block).clone());
     }
 }

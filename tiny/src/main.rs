@@ -20,7 +20,7 @@ static COMPILER_CSE: bool = true;
 fn main() {
     println!("tiny compiler v0.01 by Phillip Cutter");
     println!("");
-    let filename = "simple_loop";
+    let filename = "simple_loop_if";
     let reader = FileReader::new(format!("./test/programs/{}.tiny", filename).into());
     let mut tokenizer = Tokenizer::new(reader);
     let mut main;
@@ -69,7 +69,7 @@ fn main() {
 
     println!("Allocating registers...");
 
-    let mut allocator = Allocator::new(6);
+    let mut allocator = Allocator::new(14);
 
     let assignments = allocator.allocate(&ctx);
 

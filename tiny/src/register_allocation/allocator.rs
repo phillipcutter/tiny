@@ -49,6 +49,11 @@ impl Allocator {
         let mut stack = self.nodes.iter().cloned().collect::<Vec<_>>();
         let mut assignments = HashMap::new();
 
+        dbg!(&self.nodes);
+        // dbg!(&self.edges);
+        // debug max edges
+        dbg!(self.edges.iter().map(|(k, v)| v.len()).max());
+
         while let Some(node) = stack.pop() {
             let mut available_colors = (0..self.register_count).collect::<HashSet<_>>();
 

@@ -137,7 +137,8 @@ impl BasicBlock {
     }
 
     pub fn add_empty_instruction(&mut self) -> usize {
-        self.add_instruction_with_cse(IR::Empty, false)
+        dbg!("Adding empty instruction");
+        dbg!(self.add_instruction_with_cse(IR::Empty, false))
     }
 
     pub fn add_instruction_with_cse(&mut self, ir: IR, mut deduplicate: bool) -> usize {
@@ -194,8 +195,13 @@ impl BasicBlock {
         Rc::new(RefCell::new(BasicBlock::new(manager, prev_block)))
     }
 
-    pub fn first_instr_id(&self) -> usize {
-        self.instructions.first().unwrap().0
+    pub fn first_instr_id(&mut self) -> usize {
+        dbg!("first_instr_id");
+        dbg!(self
+            .instructions
+            .first()
+            .map(|(i, _)| *i)
+            .unwrap_or_else(|| self.add_empty_instruction()))
     }
 
     pub fn add_block_fall_through(&mut self, self_ref: BlockRef) -> BlockRef {
