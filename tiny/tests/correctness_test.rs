@@ -1,0 +1,142 @@
+use std::{
+    fs::File,
+    io::Write,
+    process::{Command, Stdio},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use tiny::{
+    codegen::arm64::gen::GenContext,
+    ir::{builder::IrBuilder, visualization::graph::Graph},
+    parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
+    register_allocation::allocator::Allocator,
+};
+
+fn pseudo_random() -> String {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .subsec_nanos()
+        .to_string()
+}
+
+static PRINT_DOM_LABELS: bool = false;
+static COMPILER_CSE: bool = true;
+
+fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
+    let reader = FileReader::new_from_string(program.to_string());
+    let mut tokenizer = Tokenizer::new(reader);
+    let mut main;
+    {
+        let mut parser = Parser::new(tokenizer);
+
+        main = parser.computation();
+        tokenizer = parser.tokenizer;
+    }
+
+    let mut builder = IrBuilder::new(COMPILER_CSE, Some(tokenizer.ident_table.clone()));
+
+    let ctx = builder.build_program_context(main);
+
+    let mut graph = Graph::new(PRINT_DOM_LABELS, Some(tokenizer));
+
+    graph.load_program(&ctx);
+
+    let res = graph.build();
+
+    // Write to file
+    // use std::fs::File;
+    // use std::io::Write;
+    // let mut graph_file = File::create("./test/graph.dot").unwrap();
+    // graph_file.write_all(res.as_bytes()).unwrap();
+
+    // let graph_filename = format!("./test/graph/{}.dot", filename);
+    // let path = std::path::Path::new(&graph_filename);
+    // let prefix = path.parent().unwrap();
+    // std::fs::create_dir_all(prefix).unwrap();
+
+    // let mut graph_test_output = File::create(&graph_filename).unwrap();
+    // graph_test_output.write_all(res.as_bytes()).unwrap();
+
+    let mut allocator = Allocator::new(16);
+    let assignments = allocator.allocate(&ctx);
+
+    let mut gen = GenContext::new(assignments);
+    let res = gen.gen(&ctx);
+
+    // Get temporary directory
+    let mut temp_dir = std::env::temp_dir();
+
+    // Add random new directory, and create path
+    temp_dir.push("tiny_compiler__".to_string() + &pseudo_random());
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    // Write to file
+    let asm_filename = format!("{}/out.s", temp_dir.to_str().unwrap());
+    let mut asm_output = File::create(&asm_filename).unwrap();
+    asm_output.write_all(res.as_bytes()).unwrap();
+
+    // Copy makefile to temp dir
+    let makefile = include_str!("Makefile");
+    let makefile_filename = format!("{}/Makefile", temp_dir.to_str().unwrap());
+    let mut makefile_output = File::create(&makefile_filename).unwrap();
+    makefile_output.write_all(makefile.as_bytes()).unwrap();
+
+    // Cd into test and run `make` to compile the asm
+    let res = Command::new("make")
+        .current_dir(&temp_dir)
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .expect("failed to compile asm");
+
+    // If compilation failed, print error
+    if !res.status.success() {
+        println!("Compilation failed");
+        return;
+    }
+
+    println!("\nRunning compiled binary...");
+
+    // Run the compiled binary, stream stdout/stdin/stderr to parent process
+    let mut child = Command::new("./out")
+        .current_dir(&temp_dir)
+        .stdin(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    // Print out dir
+    println!("Dir: {:?}", temp_dir);
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(input.as_ref()).unwrap();
+    }
+
+    let output = child.wait_with_output().unwrap();
+
+    let out_str = String::from_utf8(output.stdout).unwrap();
+    println!("Output: {}", out_str);
+
+    // Check if output matches expected output
+    assert_eq!(out_str, expected_output);
+}
+
+macro_rules! main_tests {
+    ($($name:ident: $value:expr,)*) => {
+    $(
+        #[test]
+        fn $name() {
+            let (input, expected) = $value;
+
+            // Do compilation
+            test_prog_with_input(include_str!(concat!("programs/", stringify!($name), ".tiny")), input, expected);
+
+        }
+    )*
+    }
+}
+
+main_tests! {
+    basic: ("2", "3\n"),
+}

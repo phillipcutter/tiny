@@ -1,0 +1,8 @@
+main
+var a; {
+    let a <- call InputNum();
+    if a < 10 then
+        let a <- 10;
+    fi;
+    call OutputNum(a);
+}.

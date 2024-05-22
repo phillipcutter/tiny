@@ -1,25 +1,14 @@
 .global bb1
 .align 4
 
-_start:
-    // BL InputNum // Returns the number in X17, MOV to wherever we want to store it
-    // MOV X1, X17
-
-    // MOV X17, X1
-    // BL OutputNum // Input must be in X17
-
-    // Start of program (the following comment is replaced with instructions)
-    //INSTRUCTIONS
-
-    BL exit
-
 //BLOCKS
 
 exit:
+    BL _exit // Call C library function exit to cleanup
 // Setup the parameters to exit the program
 // and then call the kernel to do it.
-	mov     X0, #1		// Use 0 return code
-	mov     X16, #0		// System call number 1 terminates this program
+	mov     X0, #0		// Use 0 return code
+	mov     X16, #1		// System call number 1 terminates this program
 	svc     #0x80		// Call kernel to terminate the program
 
 InputNum:

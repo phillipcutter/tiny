@@ -14,31 +14,10 @@ _start:
     BL exit
 
 bb1:
-    MOV X0, #0
-    ADD X0, X0, #1
     BL InputNum
     MOV X0, X17
-    SUB X1, X0, #1
-    MOV X2, #0 // Move val from 1 to 6
-    MOV X3, #1 // Move val from 2 to 7
-    MOV X4, X1 // Move val from 5 to 9
-bb2:
-    CMP X0, #0
-    BLE bb4
-bb3:
-    ADD X5, X2, X3
-    SUB X6, X0, #1
-    MOV X4, X3 // Move val from 7 to 9
-    MOV X2, X3 // Move val from 7 to 6
-    MOV X3, X5 // Move val from 12 to 7
-    MOV X0, X6 // Move val from 13 to 8
-    B bb2
-bb4:
-    MOV X17, X2
-    BL OutputNum
-    MOV X17, X4
-    BL OutputNum
-    MOV X17, X3
+    ADD X1, X0, #1
+    MOV X17, X1
     BL OutputNum
     BL exit
 

@@ -17,6 +17,14 @@ impl FileReader {
         }
     }
 
+    pub fn new_from_string(contents: String) -> Self {
+        FileReader {
+            // path,
+            contents,
+            idx: 0,
+        }
+    }
+
     pub fn get_line_position(&self) -> usize {
         // self.idx relative to the start of the current line
         self.contents[..self.idx]
