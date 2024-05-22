@@ -420,11 +420,12 @@ impl IrBuilder {
                 let parent_mut = parent.borrow();
                 for (idx, (id, instr)) in block_mut.instructions.iter_mut().enumerate() {
                     // Ignore IO instructions
-                    if instr.is_io() {
+                    if instr.is_io() || instr.is_empty() {
                         continue;
                     }
 
                     if let Some(new_instr) = parent_mut.has_instruction(instr) {
+                        dbg!(&instr);
                         *instr.get_x_mut().unwrap() = new_instr;
                         duplicated.insert(*id);
                     }

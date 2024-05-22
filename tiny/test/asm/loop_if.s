@@ -4,56 +4,21 @@
 bb1:
     BL InputNum
     MOV X0, X17
-    MOV X0, #0 // Move val from 1 to 5
     MOV X2, #0 // Move val from 1 to 4
     MOV X1, X0 // Move val from 2 to 3
 bb2:
     CMP X2, #10
-    BGE bb13
+    BGE bb4
 bb3:
-    ADD X3, X1, #1
-    ADD X4, X0, #1
-    MOV X5, X3 // Move val from 11 to 13
-bb4:
-    CMP X0, #11
-    BGE bb12
-bb5:
-    CMP X5, #5
-    BGE bb10
-bb6:
-    ADD X6, X0, #1
-    MOV X17, X6
+    ADD X3, X2, #1
+    ADD X0, X0, #1
+    MOV X17, X0
     BL OutputNum
-    MOV X17, X6
-    BL OutputNum
-    CMP X3, #5
-    BNE bb8
-bb7:
-    MOV X7, #0 // Move val from 1 to 29
-    B bb9
-bb8:
-    MOV X17, X6
-    BL OutputNum
-    MOV X17, X6
-    BL OutputNum
-    MOV X7, X6 // Move val from 22 to 29
-bb9:
-    B bb11
-bb10:
-    MOV X7, X5 // Move val from 13 to 31
-    MOV X3, X4 // Move val from 14 to 32
-    MOV X6, X0 // Move val from 15 to 33
-bb11:
-    MOV X5, X7 // Move val from 31 to 13
-    MOV X4, X3 // Move val from 32 to 14
-    MOV X0, X6 // Move val from 33 to 15
-    B bb4
-bb12:
-    MOV X1, X3 // Move val from 11 to 3
-    MOV X2, X5 // Move val from 13 to 4
-    MOV X0, X4 // Move val from 14 to 5
+    ADD X4, X1, #1
+    MOV X2, X3 // Move val from 9 to 4
+    MOV X1, X4 // Move val from 12 to 3
     B bb2
-bb13:
+bb4:
     MOV X17, X2
     BL OutputNum
     BL exit

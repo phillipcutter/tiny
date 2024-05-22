@@ -140,8 +140,7 @@ impl BasicBlock {
     }
 
     pub fn add_empty_instruction(&mut self) -> usize {
-        dbg!("Adding empty instruction");
-        dbg!(self.add_instruction_with_cse(IR::Empty, false))
+        self.add_instruction_with_cse(IR::Empty, false)
     }
 
     pub fn add_instruction_with_cse(&mut self, ir: IR, mut deduplicate: bool) -> usize {
@@ -199,12 +198,10 @@ impl BasicBlock {
     }
 
     pub fn first_instr_id(&mut self) -> usize {
-        dbg!("first_instr_id");
-        dbg!(self
-            .instructions
+        self.instructions
             .first()
             .map(|(i, _)| *i)
-            .unwrap_or_else(|| self.add_empty_instruction()))
+            .unwrap_or_else(|| self.add_empty_instruction())
     }
 
     pub fn add_block_fall_through(&mut self, self_ref: BlockRef) -> BlockRef {
@@ -224,6 +221,62 @@ impl BasicBlock {
 
     pub fn get_last_child_from_block(&self) -> Option<BlockRef> {
         self._get_last_child_from_block(None, &mut HashSet::new())
+    }
+
+    pub fn get_strictly_increasing_last_child_from_block(&self) -> Option<BlockRef> {
+        self._get_strictly_increasing_last_child_from_block(None, &mut HashSet::new())
+    }
+
+    fn _get_strictly_increasing_last_child_from_block(
+        &self,
+        self_ref: Option<BlockRef>,
+        seen_blocks: &mut HashSet<usize>,
+    ) -> Option<BlockRef> {
+        if seen_blocks.contains(&self.block_id) {
+            return None;
+        }
+        seen_blocks.insert(self.block_id);
+
+        let mut fall_block = None;
+        if let Some(fall) = self.fall_through.clone() {
+            if fall.borrow().block_id > self.block_id {
+                fall_block = Some(fall.clone());
+            }
+        }
+
+        let last_fall_child = match fall_block {
+            Some(fall) => fall
+                .borrow()
+                ._get_strictly_increasing_last_child_from_block(Some(fall.clone()), seen_blocks),
+            None => None,
+        };
+
+        let mut branch_block = None;
+        if let Some(branch) = self.branch.clone() {
+            if branch.borrow().block_id > self.block_id {
+                branch_block = Some(branch.clone());
+            }
+        }
+
+        let last_branch_child = match branch_block {
+            Some(branch) => branch
+                .borrow()
+                ._get_strictly_increasing_last_child_from_block(Some(branch.clone()), seen_blocks),
+            None => None,
+        };
+
+        match (last_fall_child, last_branch_child) {
+            (Some(fall), Some(branch)) => {
+                if fall.borrow().block_id > branch.borrow().block_id {
+                    Some(fall)
+                } else {
+                    Some(branch)
+                }
+            }
+            (Some(fall), None) => Some(fall),
+            (None, Some(branch)) => Some(branch),
+            (None, None) => self_ref,
+        }
     }
 
     fn _get_last_child_from_block(

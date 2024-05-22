@@ -1,0 +1,14 @@
+digraph G {
+	bb0 [shape=record, label="<b>BB0| {1: const #0|5: const #10|8: const #1}"];
+	bb1 [shape=record, label="<b>BB1| {2: read}"];
+	bb2 [shape=record, label="<b>join\nBB2| {3: (i) phi (12) (2)|4: (x) phi (9) (1)|6: cmp (4) (5)|7: bge (6) (14)}"];
+	bb4 [shape=record, label="<b>BB4| {14: write (4)}"];
+	bb3 [shape=record, label="<b>BB3| {9: add (4) (8)|10: add (2) (8)|11: write (2)|12: add (3) (8)|13: bra (3)}"];
+	bb2 [shape=record, label="<b>join\nBB2| {3: (i) phi (12) (2)|4: (x) phi (9) (1)|6: cmp (4) (5)|7: bge (6) (14)}"];
+	bb0:s -> bb1:n ;
+	bb1:s -> bb2:n ;
+	bb2:s -> bb4:n [color=red, label="branch"];
+	bb2:s -> bb3:n [color=green, label="fall-through"];
+	bb3:s -> bb2:n [color=red, label="branch"];
+
+}

@@ -8,13 +8,14 @@ bb1:
     CMP X0, #0
     BGE bb3
 bb2:
-    ADD X0, X1, X1
-    MOV X2, X0 // Move val from 6 to 8
+    ADD X2, X1, X1
+    MOV X3, X2 // Move val from 6 to 7
     B bb4
 bb3:
+    MOV X3, X0 // Move val from 2 to 7
     MOV X2, X1 // Move val from 3 to 8
 bb4:
-    MOV X17, X0
+    MOV X17, X3
     BL OutputNum
     MOV X17, X2
     BL OutputNum

@@ -119,8 +119,8 @@ impl GenContext {
         self.instr_blocks.entry(id).or_insert_with(Vec::new)
     }
 
-    fn get_reg(&self, id: usize) -> usize {
-        *self.register_assignments.get(&id).unwrap_or(&0)
+    fn get_reg(&self, id: usize) -> Option<usize> {
+        self.register_assignments.get(&id).copied()
     }
 
     fn get_const(&self, id: &usize) -> Option<String> {
@@ -144,7 +144,11 @@ impl GenContext {
             return const_val;
         }
 
-        format!("X{}", self.get_reg(*id))
+        format!(
+            "X{}",
+            self.get_reg(*id)
+                .expect(format!("No register for {}", id).as_str())
+        )
     }
 
     fn get_instr_repr(&self, ir: &IR, target: usize, block: BlockRef) -> Vec<String> {
@@ -161,6 +165,19 @@ impl GenContext {
                 (vec![], self.get_val(x))
             }
         };
+
+        // For any instruction that needs target_reg, if target_reg is none, return empty
+        if target_reg.is_none() {
+            match ir {
+                IR::Read => return res,
+                IR::Add(_, _) => return res,
+                IR::Sub(_, _) => return res,
+                IR::Mul(_, _) => return res,
+                IR::Div(_, _) => return res,
+                _ => {}
+            }
+        }
+        let target_reg = target_reg.unwrap_or(1000000); // TODO rearchitect this so we don't need to unwrap target_reg
 
         res.extend(match ir {
             IR::Read => vec![format!("BL InputNum"), format!("MOV X{target_reg}, X17")],

@@ -22,11 +22,10 @@ pub fn main() {
     println!("");
     // let filename = "basic";
     // Get filename from sys.argv[1]
-    let filename = std::env::args()
-        .nth(1)
-        .expect("Expected filename as first argument");
+    let filename = std::env::args().nth(1).unwrap_or("if".to_string());
+    // .expect("Expected filename as first argument");
 
-    let reader = FileReader::new(format!("./test/programs/{}.tiny", filename).into());
+    let reader = FileReader::new(format!("./tests/programs/{}.tiny", filename).into());
     let mut tokenizer = Tokenizer::new(reader);
     let mut main;
     {
@@ -74,9 +73,14 @@ pub fn main() {
 
     println!("Allocating registers...");
 
-    let mut allocator = Allocator::new(16);
+    let mut allocator = Allocator::new(32);
 
     let assignments = allocator.allocate(&ctx);
+
+    // If max register is > 16, panic
+    if assignments.iter().map(|(_, reg)| *reg).max().unwrap() > 16 {
+        panic!("Register allocation failed, max register > 16");
+    }
 
     dbg!(assignments.clone());
 

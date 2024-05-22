@@ -1,0 +1,13 @@
+main
+var a; {
+    let i <- call InputNum();
+    let x <- 0;
+    let j <- i;
+    while x < 10 do
+        let x <- x + 1;
+        let y <- j + 1;
+        call OutputNum(j);
+        let i <- i + 1;
+    od;
+    call OutputNum(x);
+}.
