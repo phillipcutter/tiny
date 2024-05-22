@@ -1,49 +1,39 @@
 .global bb1
 .align 4
 
-_start:
-    // BL InputNum // Returns the number in X17, MOV to wherever we want to store it
-    // MOV X1, X17
-
-    // MOV X17, X1
-    // BL OutputNum // Input must be in X17
-
-    // Start of program (the following comment is replaced with instructions)
-    //INSTRUCTIONS
-
-    BL exit
-
 bb1:
     BL InputNum
-    MOV X9, X17
-    MOV X2, #0
+    MOV X0, X17
+    MOV X1, #0 // Move val from 1 to 4
 bb2:
-    CMP X2, #10
+    CMP X1, #10
     BGE bb7
 bb3:
-    CMP X2, #2
+    CMP X1, #2
     BNE bb5
 bb4:
-    MOV X17, X2
+    MOV X17, X1
     BL OutputNum
     B bb6
 bb5:
 bb6:
-    ADD X2, X2, #1
-    SUB X12, X9, #1
-    MOV X9, X12
+    ADD X2, X1, #1
+    SUB X3, X0, #1
+    MOV X1, X2 // Move val from 12 to 4
+    MOV X0, X3 // Move val from 16 to 3
     B bb2
 bb7:
-    MOV X17, X9
+    MOV X17, X0
     BL OutputNum
     BL exit
 
 
 exit:
+    BL _exit // Call C library function exit to cleanup
 // Setup the parameters to exit the program
 // and then call the kernel to do it.
-	mov     X0, #1		// Use 0 return code
-	mov     X16, #0		// System call number 1 terminates this program
+	mov     X0, #0		// Use 0 return code
+	mov     X16, #1		// System call number 1 terminates this program
 	svc     #0x80		// Call kernel to terminate the program
 
 InputNum:

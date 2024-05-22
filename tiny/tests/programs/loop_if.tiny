@@ -5,21 +5,22 @@ var a; {
     let y <- 0;
     let j <- i;
     while x < 10 do
-        let x <- i + 1;
+        let x <- x + 1;
         let y <- j + 1;
         while j < 11 do
             if x < 5 then
-                let x <- j + 1;
                 let y <- i + 1;
                 let j <- j + 1;
                 call OutputNum(j);
                 call OutputNum(x);
                 if y == 5 then
-                    let x <- 0;
+                    call OutputNum(j);
                 else
                     call OutputNum(j);
                     call OutputNum(x)
                 fi
+            else
+                let j <- j + 1;
             fi
         od;
         let i <- i + 1;

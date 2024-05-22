@@ -1,38 +1,27 @@
 .global bb1
 .align 4
 
-_start:
-    // BL InputNum // Returns the number in X17, MOV to wherever we want to store it
-    // MOV X1, X17
-
-    // MOV X17, X1
-    // BL OutputNum // Input must be in X17
-
-    // Start of program (the following comment is replaced with instructions)
-    //INSTRUCTIONS
-
-    BL exit
-
 bb1:
     BL InputNum
-    MOV X4, X17
-    CMP X4, #10
+    MOV X0, X17
+    CMP X0, #10
     BGE bb3
 bb2:
-    MOV X4, #10
+    MOV X0, #10 // Move val from 3 to 6
     B bb4
 bb3:
 bb4:
-    MOV X17, X4
+    MOV X17, X0
     BL OutputNum
     BL exit
 
 
 exit:
+    BL _exit // Call C library function exit to cleanup
 // Setup the parameters to exit the program
 // and then call the kernel to do it.
-	mov     X0, #1		// Use 0 return code
-	mov     X16, #0		// System call number 1 terminates this program
+	mov     X0, #0		// Use 0 return code
+	mov     X16, #1		// System call number 1 terminates this program
 	svc     #0x80		// Call kernel to terminate the program
 
 InputNum:
@@ -61,6 +50,7 @@ InputNum:
     ADD X10, X10, num@PAGEOFF
     LDR X17, [X10]
     AND X17, X17, #0xFFFFFFFF   // Clear the upper 32 bits of X17
+    SXTW X17, W17              // Sign extend the lower 32 bits to 64 bits
 
     // Restore X0-X16, link register, and frame pointer
     LDR X16, [SP], #16
@@ -114,6 +104,6 @@ OutputNum:
 .balign 4
 num:    .word 32
 .balign 4
-input_format:   .asciz "%d"
+input_format:   .asciz "%u"
 .balign 4
 output_format:  .asciz "%d\n"

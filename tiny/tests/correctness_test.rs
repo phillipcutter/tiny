@@ -123,14 +123,14 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
 }
 
 macro_rules! main_tests {
-    ($($name:ident: $value:expr,)*) => {
+    ($($name:ident $filename:ident: $value:expr,)*) => {
     $(
         #[test]
         fn $name() {
             let (input, expected) = $value;
 
             // Do compilation
-            test_prog_with_input(include_str!(concat!("programs/", stringify!($name), ".tiny")), input, expected);
+            test_prog_with_input(include_str!(concat!("programs/", stringify!($filename), ".tiny")), input, expected);
 
         }
     )*
@@ -138,5 +138,12 @@ macro_rules! main_tests {
 }
 
 main_tests! {
-    basic: ("2", "3\n"),
+    test_basic basic: ("2", "3\n"),
+    test_if if: ("2", "2\n4\n4\n"),
+    test_loop loop: ("-23", "10\n"),
+    // test_loop_if loop_if: ("2", "3\n1\n3\n1\n4\n1\n4\n1\n5\n1\n5\n1\n6\n1\n6\n1\n7\n1\n7\n1\n8\n1\n8\n1\n9\n1\n9\n1\n10\n1\n10\n1\n11\n1\n11\n1\n10\n"),
+    test_simple_if_lt simple_if: ("3", "10\n"),
+    test_simple_if_gt simple_if: ("15", "15\n"),
+    test_simple_loop simple_loop: ("4", "4\n5\n6\n7\n8\n9\n10\n"),
+    test_simple_loop_if simple_loop_if: ("3", "2\n-7\n"),
 }
