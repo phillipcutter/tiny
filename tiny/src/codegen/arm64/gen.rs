@@ -43,8 +43,6 @@ impl GenContext {
             &mut HashSet::new(),
         );
 
-        // dbg!(self.join_want_list.clone());
-
         // Insert instructions starting at first basic block (0th is reserved for constants)
         self.insert_instrs(
             1,
@@ -65,8 +63,6 @@ impl GenContext {
                 generated_asm.push_str(&format!("    {}\n", instr));
             }
         }
-
-        // dbg!(&self.join_want_list);
 
         // Replace base assembly with generated assembly
         let mut asm = BASE_ASM.to_string();
