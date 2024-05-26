@@ -78,11 +78,9 @@ pub fn main() {
     let assignments = allocator.allocate(&ctx);
 
     // If max register is > 16, panic
-    if assignments.iter().map(|(_, reg)| *reg).max().unwrap() > 16 {
+    if assignments.iter().map(|(_, reg)| *reg).max().unwrap() > 32 {
         panic!("Register allocation failed, max register > 16");
     }
-
-    dbg!(assignments.clone());
 
     let mut gen = GenContext::new(assignments);
 

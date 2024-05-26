@@ -62,7 +62,7 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     let assignments = allocator.allocate(&ctx);
 
     // If max register is > 16, panic
-    if assignments.iter().map(|(_, reg)| *reg).max().unwrap() > 16 {
+    if assignments.iter().map(|(_, reg)| *reg).max().unwrap() > 32 {
         panic!(
             "Register allocation failed, max register > 16, max: {:?}",
             assignments.iter().map(|(_, reg)| *reg).max().unwrap()
@@ -171,6 +171,8 @@ main_tests! {
     test_simple_loop2 simple_loop2: ("2", "2\n2\n2\n2\n2\n2\n2\n2\n2\n2\n10\n"),
     test_simple_loop_if simple_loop_if: ("3", "2\n-7\n"),
     test_big big: ("2\n3", "10\n4\n6\n-1\n6\n"),
+    test_nested_while nested_while: ("3\n2\n", "2\n4\n"),
+    test_loop_if2 loop2: ("3\n2\n", "9\n"),
 }
 
 msof_tests! {

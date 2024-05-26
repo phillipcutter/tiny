@@ -20,7 +20,15 @@ pub struct AllocationGraph {
 
     // Any block that branches to block (key) must add all values in the set (value) to its live set
     pub(crate) branch_live_set: BTreeMap<usize, BTreeSet<usize>>,
+    pub(crate) branched_to_from: BTreeMap<usize, BlockRef>,
     pub(crate) branches_to: BTreeMap<usize, BlockRef>,
+
+    // Instruction's live set
+    pub(crate) instr_live_set: BTreeMap<usize, BTreeSet<usize>>,
+
+    pub(crate) block_prev_map: BTreeMap<usize, usize>,
+
+    last_live_set_for_block: BTreeMap<usize, BTreeSet<usize>>,
 }
 
 impl AllocationGraph {
@@ -31,12 +39,235 @@ impl AllocationGraph {
             phi_targets: BTreeMap::new(),
             instr_map: BTreeMap::new(),
             branch_live_set: BTreeMap::new(),
+            branched_to_from: BTreeMap::new(),
+            instr_live_set: BTreeMap::new(),
+            block_prev_map: BTreeMap::new(),
+            last_live_set_for_block: BTreeMap::new(),
             branches_to: BTreeMap::new(),
         }
     }
 
     pub fn build_from(&mut self, block: BlockRef) {
-        self.build_graph_upwards(block, &mut BTreeSet::new());
+        // self.build_graph_upwards(block.borrow().get_last_child_from_block(), &mut BTreeSet::new());
+        let mut block_map: BTreeMap<usize, BlockRef> = BTreeMap::new();
+        self.build_block_map_from(block, &mut block_map);
+
+        // For each block, build live sets upwards
+        // Special case: For blocks that branch up in the CFG (lower block ID in branch),
+        //  live set is static across entire block (all values have edges in block)
+        for (block_id, block) in block_map.iter() {
+            let block_id = *block_id;
+            let block = block;
+
+            // Propagate upwards
+            self.propagate_live_set_upwards_starting_at(
+                block.clone(),
+                &block_map,
+                &mut BTreeSet::new(),
+            );
+        }
+
+        // Iterate through instr_live_set and add edges
+        for live_set in self.instr_live_set.values() {
+            for l in live_set.iter() {
+                self.graph.nodes.insert(*l);
+                for r in live_set.iter() {
+                    if l != r {
+                        self.graph.insert_edge(*l, *r);
+                    }
+                }
+            }
+        }
+    }
+
+    fn propagate_live_set_upwards_starting_at(
+        &mut self,
+        block: BlockRef,
+        block_map: &BTreeMap<usize, BlockRef>,
+        live_set: &mut BTreeSet<usize>,
+    ) {
+        let block_id = &block.borrow().block_id;
+
+        if let Some(existing_live_set) = self.last_live_set_for_block.get(&block_id) {
+            if *existing_live_set == *live_set {
+                return;
+            }
+        }
+        self.last_live_set_for_block
+            .insert(*block_id, live_set.clone());
+
+        // If has a branch, extend live_set by Phi targets
+        if let Some(branch_target) = get_block_branch_ref(block.clone()) {
+            if let Some(needed_vals) = self.branch_live_set.get(&branch_target.borrow().block_id) {
+                live_set.extend(needed_vals);
+            }
+        }
+
+        self.apply_live_set_to_block(block.clone(), live_set);
+
+        // If branched_to_from, propagate again using branch_live_set
+        if let Some(prev_branch) = self.branched_to_from.get(block_id) {
+            self.propagate_live_set_upwards_starting_at(
+                prev_branch.clone(),
+                block_map,
+                &mut BTreeSet::new(),
+            );
+        }
+        if let Some(prev_branch) = self.branches_to.get(block_id) {
+            let prev_branch_id = prev_branch.borrow().block_id;
+
+            if let Some(existing_live_set) = self.last_live_set_for_block.get(&prev_branch_id) {
+                if *existing_live_set != *live_set {
+                    self.propagate_live_set_upwards_starting_at(
+                        prev_branch.clone(),
+                        block_map,
+                        live_set,
+                    );
+                }
+            } else {
+                self.propagate_live_set_upwards_starting_at(
+                    prev_branch.clone(),
+                    block_map,
+                    live_set,
+                );
+            }
+        }
+
+        if let Some(prev) = self.block_prev_map.get(block_id) {
+            self.propagate_live_set_upwards_starting_at(
+                block_map.get(prev).unwrap().clone(),
+                block_map,
+                live_set,
+            );
+        }
+
+        // If branch to and branch ID < block_id (going back up, indicates cycle), then apply live set again
+        if let Some(branch) = get_block_branch_ref(block.clone()) {
+            let branch_id = branch.borrow().block_id;
+
+            if branch_id < *block_id {
+                // This is a cycle, take the live set from the first instruction in the branch_to block
+                let first_instr_in_branch = branch
+                    .borrow()
+                    .instructions
+                    .first()
+                    .map(|(i, _)| *i)
+                    .unwrap();
+                let mut cycle_live_set = self
+                    .instr_live_set
+                    .get(&first_instr_in_branch)
+                    .unwrap()
+                    .clone();
+
+                // Add phi needed values
+                if let Some(needed_vals) = self.branch_live_set.get(&branch_id) {
+                    cycle_live_set.extend(needed_vals);
+                }
+
+                // self.apply_live_set_to_block(block.clone(), live_set);
+
+                // If cycle_live_set in last_live_set_for_block for block, skip
+                if let Some(existing_live_set) = self.last_live_set_for_block.get(block_id) {
+                    if *existing_live_set == cycle_live_set {
+                        return;
+                    }
+                }
+                // self.last_live_set_for_block
+                //     .insert(*block_id, cycle_live_set.clone());
+
+                self.propagate_live_set_upwards_starting_at(
+                    block.clone(),
+                    block_map,
+                    &mut cycle_live_set,
+                );
+            }
+        }
+    }
+
+    fn apply_live_set_to_block(&mut self, block: BlockRef, live_set: &mut BTreeSet<usize>) {
+        let block_id = &block.borrow().block_id;
+
+        let mut phi_live_set = BTreeSet::new();
+        for (id, instr) in block.borrow().instructions.iter().rev() {
+            self.instr_map.insert(*id, instr.clone());
+
+            // Extend live set from existing live set at instr
+            // TODO maybe needed?
+
+            // Copy live_set from next instruction into current
+            live_set.extend(self.instr_live_set.get(id).unwrap_or(&BTreeSet::new()));
+
+            // Remove this instr ID (if exists)
+            live_set.remove(id);
+
+            // Add instruction args/params to live_set
+            // If instruction is a phi, add to phi_targets
+            if let IR::Phi(l, r) = instr {
+                self.phi_targets.insert(*id, (*l, *r));
+
+                // Right param (fall) becomes part of live_set
+                live_set.insert(*r);
+                self.graph.nodes.insert(*r);
+
+                // Left param will be tracked in branch_live_set for branch side to add to its live_set
+                self.branch_live_set
+                    .entry(*block_id)
+                    .or_insert(BTreeSet::new())
+                    .insert(*l);
+
+                phi_live_set.insert(*l);
+                phi_live_set.insert(*id);
+                phi_live_set.insert(*r);
+
+                // Add edges between all instructions in phi_live_set
+                for x in live_set.iter() {
+                    self.graph.nodes.insert(*x);
+                    for y in live_set.iter() {
+                        if x != y {
+                            self.graph.insert_edge(*l, *y);
+                        }
+                    }
+                }
+            } else {
+                // Add instruction arguments to live set
+                live_set.extend(instr.get_assignment_args());
+            }
+
+            // Add live set to map
+            self.instr_live_set
+                .entry(*id - 1)
+                .or_insert(BTreeSet::new())
+                .extend(live_set.clone());
+        }
+    }
+
+    fn build_block_map_from(&mut self, block: BlockRef, block_map: &mut BTreeMap<usize, BlockRef>) {
+        let block_id = block.borrow().block_id;
+
+        if block_map.contains_key(&block_id) {
+            return;
+        }
+
+        block_map.insert(block_id, block.clone());
+
+        if let Some(fall) = get_block_fall_through_ref(block.clone()) {
+            self.block_prev_map.insert(fall.borrow().block_id, block_id);
+            self.build_block_map_from(fall, block_map);
+        }
+
+        if let Some(branch) = get_block_branch_ref(block.clone()) {
+            let branch_id = branch.borrow().block_id;
+            if !self.block_prev_map.contains_key(&branch_id) {
+                self.block_prev_map.insert(branch_id, block_id);
+            }
+            if branch_id > block_id {
+                // Non-cycle branch
+                self.branched_to_from.insert(branch_id, block.clone());
+            }
+            self.branches_to.insert(branch_id, block);
+
+            self.build_block_map_from(branch, block_map);
+        }
     }
 
     fn build_graph_upwards(&mut self, block: BlockRef, live_set: &mut BTreeSet<usize>) {
@@ -44,18 +275,8 @@ impl AllocationGraph {
 
         // Check self.branch_live_set for live values from phi instructions
         if let Some(branch) = get_block_branch_ref(block.clone()) {
-            self.branches_to
+            self.branched_to_from
                 .insert(branch.borrow().block_id, block.clone());
-            // println!(
-            //     "Got branch to {:?} from {:?}",
-            //     branch.borrow().block_id,
-            //     block_id
-            // );
-            // println!(
-            //     "In live set? {} {:?}",
-            //     self.branch_live_set.contains_key(&branch.borrow().block_id),
-            //     self.branch_live_set
-            // );
             live_set.extend(
                 self.branch_live_set
                     .remove(&branch.borrow().block_id)
@@ -64,21 +285,8 @@ impl AllocationGraph {
             );
         }
 
-        // println!(
-        //     "Building graph for block {:?}, live_set {:?}, seen_blocks {:?} - bottom from here {:?} - prev {:?}",
-        //     block_id, live_set, &self.collected_blocks, block.borrow().get_strictly_increasing_last_child_from_block().map_or(999, |b| b.borrow().block_id),
-        //     block.borrow().prev_block.as_ref().map_or(999, |b| b.borrow().block_id)
-        // );
-
-        // Left-side (branch) phi vals to be removed before going up
-        // let mut branch_phi_vals = BTreeSet::new();
-
         // Start at bottom of block's instructions, add/remove to live set, continue upwards
         for (id, instr) in block.borrow().instructions.iter().rev() {
-            // println!("\t{} instr {:?}, live_set {:?}", id, instr, &live_set);
-            // Remove i from live set
-            live_set.remove(id);
-
             self.instr_map.insert(*id, instr.clone());
 
             // Add edges between every value in live set
@@ -86,14 +294,18 @@ impl AllocationGraph {
                 self.graph.nodes.insert(*l);
                 for r in live_set.iter() {
                     if l != r {
-                        self.graph
-                            .edges
-                            .entry(*l)
-                            .or_insert(BTreeSet::new())
-                            .insert(*r);
+                        self.graph.insert_edge(*l, *r);
                     }
                 }
             }
+
+            live_set.remove(id);
+
+            // Add live set info for "after" this instruction
+            self.instr_live_set
+                .entry(*id)
+                .or_insert(BTreeSet::new())
+                .extend(live_set.clone());
 
             // If instruction is a phi, add to phi_targets
             if let IR::Phi(l, r) = instr {
@@ -113,8 +325,6 @@ impl AllocationGraph {
                 live_set.extend(instr.get_assignment_args());
                 self.graph.nodes.extend(instr.get_assignment_args());
             }
-
-            // println!("\tnew live_set {:?}", &live_set);
         }
 
         // Add left (branch) edges in new phi live set
@@ -123,24 +333,11 @@ impl AllocationGraph {
             // Add edges between every value in live set
             for l in branch_val_live_set.iter() {
                 self.graph.nodes.insert(*l);
-                self.graph
-                    .edges
-                    .entry(*l)
-                    .or_insert(BTreeSet::new())
-                    .insert(*id);
-                self.graph
-                    .edges
-                    .entry(*id)
-                    .or_insert(BTreeSet::new())
-                    .insert(*l);
+                self.graph.insert_edge(*l, *id);
 
                 for r in branch_val_live_set.iter() {
                     if l != r {
-                        self.graph
-                            .edges
-                            .entry(*l)
-                            .or_insert(BTreeSet::new())
-                            .insert(*r);
+                        self.graph.insert_edge(*l, *r);
                     }
                 }
             }
@@ -148,24 +345,17 @@ impl AllocationGraph {
             if let IR::Phi(l, _) = instr {
                 self.graph.nodes.insert(*id);
                 branch_val_live_set.insert(*l);
-                // println!("\tAdding {} to live set: {:?}", l, branch_val_live_set);
             }
         }
 
-        if let Some(block_ref) = self.branches_to.get(&block_id) {
+        if let Some(block_ref) = self.branched_to_from.get(&block_id) {
             let branch_id = block_ref.borrow().block_id;
             // Only branch_id < block_id should we go upwards
             if branch_id < block_id {
-                // println!("Building up branch {:?} from {:?}", branch_id, block_id);
                 self.build_graph_upwards(block_ref.clone(), &mut BTreeSet::new());
-                self.branches_to.remove(&block_id);
+                self.branched_to_from.remove(&block_id);
             }
         }
-
-        // Remove branch phi vals from live set
-        // for phi_val in branch_phi_vals {
-        //     live_set.remove(&phi_val);
-        // }
 
         let has_seen_block_already = self.collected_blocks.contains(&block_id);
 
@@ -192,6 +382,11 @@ impl AllocationGraph {
         for (id, instr) in self.instr_map.iter() {
             if let IR::Cmp { .. } = instr {
                 self.graph.remove_node(*id);
+                self.instr_live_set.remove(id);
+                // Remove from instr_live_set values
+                for (_, live_set) in self.instr_live_set.iter_mut() {
+                    live_set.remove(id);
+                }
             }
         }
     }
@@ -200,6 +395,11 @@ impl AllocationGraph {
         for (id, instr) in self.instr_map.iter() {
             if let IR::Const { .. } = instr {
                 self.graph.remove_node(*id);
+                self.instr_live_set.remove(id);
+                // Remove from instr_live_set values
+                for (_, live_set) in self.instr_live_set.iter_mut() {
+                    live_set.remove(id);
+                }
             }
         }
     }

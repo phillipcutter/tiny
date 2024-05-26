@@ -26,19 +26,59 @@ impl Allocator {
         // TODO what do we do if we have an instruction that goes unused (no reference?)
 
         // Traverse to bottom (block with largest block_id)
-        let bottom = ctx.main.first_block.borrow().get_last_child_from_block();
+        let first = ctx.main.first_block.clone();
 
         // Build interference graph from bottom, upwards, building down as needed too
-        self.allocation_graph.build_from(bottom.unwrap());
+        self.allocation_graph.build_from(first);
         self.allocation_graph.remove_cmps();
         self.allocation_graph.remove_consts();
 
-        // println!("Finished building interference graph");
-        dbg!(&self.allocation_graph.graph);
-        dbg!(&self.allocation_graph.collected_blocks);
-
         // Assign registers
-        self.get_assignments()
+        let mut assignments = BTreeMap::new();
+        let valid_coloring = self.color_graph(&mut assignments);
+        assignments
+    }
+
+    fn color_graph(&mut self, assignments: &mut BTreeMap<usize, usize>) -> bool {
+        let mut graph = self.allocation_graph.graph.clone();
+
+        // If assignments == number of edges, we've assigned all values
+        if assignments.len() == graph.nodes.len() {
+            return true;
+        }
+
+        // Get first node without color assigned
+        let node = *graph
+            .nodes
+            .iter()
+            .find(|n| !assignments.contains_key(n))
+            .unwrap();
+
+        // Assign first color that neighbor doesn't have
+        for color in 0..self.register_count {
+            if let Some(neighbors) = graph.edges.get(&node) {
+                if graph.is_safe(node, color, assignments) {
+                    // Assign color
+                    assignments.insert(node, color);
+
+                    // Try coloring rest of graph from here
+                    let valid = self.color_graph(assignments);
+                    if valid {
+                        return true;
+                    }
+
+                    // Remove color assignment, try again
+                    assignments.remove(&node);
+                }
+            } else {
+                // Any color is safe, no neighbors
+                assignments.insert(node, color);
+
+                return self.color_graph(assignments);
+            }
+        }
+
+        false
     }
 
     fn get_assignments(&mut self) -> BTreeMap<usize, usize> {
@@ -47,10 +87,10 @@ impl Allocator {
 
         let mut assignments = BTreeMap::new();
         // Naive assignment
-        // for (i, val) in self.graph.nodes.iter().enumerate() {
-        //     assignments.insert(*val, i);
-        // }
-        // return assignments;
+        for (i, val) in graph.nodes.iter().enumerate() {
+            assignments.insert(*val, i);
+        }
+        return assignments;
 
         let mut available_registers: BTreeSet<usize> = (0..self.register_count).collect();
 

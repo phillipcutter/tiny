@@ -15,10 +15,9 @@ bb2:
     SDIV X5, X0, X1
     B bb4
 bb3:
-    MOV X5, #0 // Move val from 1 to 10
 bb4:
-    MOV X7, #0 // Move val from 1 to 14
     MOV X6, #0 // Move val from 1 to 13
+    MOV X7, #0 // Move val from 1 to 14
 bb5:
     CMP X6, #5
     BGE bb10
@@ -28,54 +27,61 @@ bb6:
     BGE bb8
 bb7:
     ADD X9, X7, X8
+    MOV X11, X9 // Move val from 23 to 25
     B bb9
 bb8:
     SUB X10, X7, X8
-    MOV X9, X10 // Move val from 24 to 25
+    MOV X11, X10 // Move val from 24 to 25
 bb9:
     MOV X6, X8 // Move val from 19 to 13
-    MOV X7, X9 // Move val from 25 to 14
+    MOV X7, X11 // Move val from 25 to 14
     B bb5
 bb10:
-    MOV X11, X3 // Move val from 5 to 30
+    MOV X12, X2 // Move val from 4 to 29
+    MOV X13, X3 // Move val from 5 to 30
+    MOV X14, X6 // Move val from 13 to 31
+    MOV X15, X7 // Move val from 14 to 32
 bb11:
-    CMP X2, #10
+    CMP X12, #10
     BGE bb22
 bb12:
-    ADD X12, X2, #1
-    CMP X11, #5
+    ADD X16, X12, #1
+    CMP X13, #5
     BLE bb17
 bb13:
+    MOV X17, X15 // Move val from 32 to 39
 bb14:
-    CMP X7, #15
+    CMP X17, #15
     BGE bb16
 bb15:
-    ADD X13, X7, #1
-    MOV X7, X13 // Move val from 43 to 39
+    ADD X5, X17, #1
+    MOV X17, X5 // Move val from 43 to 39
     B bb14
 bb16:
-    MOV X14, #0 // Move val from 1 to 55
+    MOV X5, #0 // Move val from 1 to 55
+    MOV X15, X17 // Move val from 39 to 57
     B bb21
 bb17:
-    ADD X14, X11, #1
-    MOV X15, X6 // Move val from 31 to 47
+    ADD X18, X13, #1
+    MOV X19, X14 // Move val from 31 to 47
 bb18:
-    CMP X15, #20
+    CMP X19, #20
     BGE bb20
 bb19:
-    ADD X16, X15, #2
-    MOV X15, X16 // Move val from 52 to 47
+    ADD X5, X19, #2
+    MOV X19, X5 // Move val from 52 to 47
     B bb18
 bb20:
-    MOV X6, X15 // Move val from 47 to 56
+    MOV X5, X18 // Move val from 46 to 55
+    MOV X14, X19 // Move val from 47 to 56
 bb21:
-    MOV X2, X12 // Move val from 36 to 29
-    MOV X11, X14 // Move val from 55 to 30
+    MOV X12, X16 // Move val from 36 to 29
+    MOV X13, X5 // Move val from 55 to 30
     B bb11
 bb22:
-    MOV X17, X2
+    MOV X17, X12
     BL OutputNum
-    MOV X17, X11
+    MOV X17, X13
     BL OutputNum
     MOV X17, X4
     BL OutputNum

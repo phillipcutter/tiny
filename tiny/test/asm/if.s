@@ -3,23 +3,24 @@
 
 bb1:
     BL InputNum
-    MOV X0, X17
-    ADD X1, X0, X0
-    CMP X0, #0
+    MOV X1, X17
+    ADD X2, X1, X1
+    CMP X1, #0
     BGE bb3
 bb2:
-    ADD X2, X1, X1
-    MOV X3, X2 // Move val from 6 to 7
+    ADD X0, X2, X2
+    MOV X4, X0 // Move val from 6 to 8
+    MOV X3, X0 // Move val from 6 to 7
     B bb4
 bb3:
-    MOV X3, X0 // Move val from 2 to 7
-    MOV X2, X1 // Move val from 3 to 8
+    MOV X3, X1 // Move val from 2 to 7
+    MOV X4, X2 // Move val from 3 to 8
 bb4:
     MOV X17, X3
     BL OutputNum
-    MOV X17, X2
+    MOV X17, X4
     BL OutputNum
-    MOV X17, X1
+    MOV X17, X2
     BL OutputNum
     BL exit
 

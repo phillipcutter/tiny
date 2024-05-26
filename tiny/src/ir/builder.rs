@@ -51,8 +51,6 @@ impl IrBuilder {
         // First, emit comparison instruction
         let cmp_res = block.add_instruction(IR::Cmp(left_res, right_res));
 
-        dbg!(relation);
-
         // Then, emit branch instruction
         match relation.op {
             RelationToken::Equals => block.add_instruction(IR::Bne(cmp_res, branch_to)),
@@ -284,7 +282,6 @@ impl IrBuilder {
         self.remove_duplicated_phis(header_block.clone());
 
         // Update branch
-        dbg!(&header_block.borrow().instructions);
         header_block
             .borrow_mut()
             .instructions
@@ -425,7 +422,6 @@ impl IrBuilder {
                     }
 
                     if let Some(new_instr) = parent_mut.has_instruction(instr) {
-                        dbg!(&instr);
                         *instr.get_x_mut().unwrap() = new_instr;
                         duplicated.insert(*id);
                     }

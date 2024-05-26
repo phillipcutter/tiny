@@ -18,9 +18,9 @@ bb4:
 bb5:
 bb6:
     ADD X2, X1, #1
-    SUB X3, X0, #1
+    SUB X1, X0, #1
     MOV X1, X2 // Move val from 12 to 4
-    MOV X0, X3 // Move val from 16 to 3
+    MOV X0, X1 // Move val from 16 to 3
     B bb2
 bb7:
     MOV X17, X0

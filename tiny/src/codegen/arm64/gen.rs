@@ -293,19 +293,20 @@ impl GenContext {
         // Add any necessary moves for Phi statements in next join-block
         if let Some(block_join_list) = self.join_want_list.get(&block_id) {
             // Sort block_join_list by ascending order of from register
-            let mut block_join_list = block_join_list.iter().collect::<Vec<_>>();
-            block_join_list.sort_by(|(a, _), (b, _)| b.cmp(a));
-            for (from, to) in block_join_list {
+            for (from, to) in block_join_list.iter().rev() {
                 // Get register for from and to
                 let from_val = self.get_val(&from);
-                let to_val = self.get_val(&to);
 
-                // If not in same register, add move
-                if from_val != to_val {
-                    instrs.insert(
-                        last_instr_index,
-                        format!("MOV {to_val}, {from_val} // Move val from {from} to {to}"),
-                    );
+                if let Some(_) = self.get_reg(*to) {
+                    let to_val = self.get_val(&to);
+
+                    // If not in same register, add move
+                    if from_val != to_val {
+                        instrs.insert(
+                            last_instr_index,
+                            format!("MOV {to_val}, {from_val} // Move val from {from} to {to}"),
+                        );
+                    }
                 }
             }
         }

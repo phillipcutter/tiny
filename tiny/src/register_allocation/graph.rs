@@ -22,11 +22,24 @@ impl Graph {
         }
     }
 
-    pub fn is_safe(&self, node: usize, color: usize, num_colors: usize) -> bool {
+    pub fn insert_edge(&mut self, node: usize, neighbor: usize) {
+        self.edges
+            .entry(node)
+            .or_insert(BTreeSet::new())
+            .insert(neighbor);
+        self.edges
+            .entry(neighbor)
+            .or_insert(BTreeSet::new())
+            .insert(node);
+    }
+
+    pub fn is_safe(&self, node: usize, color: usize, assignments: &BTreeMap<usize, usize>) -> bool {
         if let Some(neighbors) = self.edges.get(&node) {
             for &neighbor in neighbors {
-                if color == neighbor % num_colors {
-                    return false;
+                if let Some(&neighbor_color) = assignments.get(&neighbor) {
+                    if neighbor_color == color {
+                        return false;
+                    }
                 }
             }
         }

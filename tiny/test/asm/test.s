@@ -2,31 +2,62 @@
 .align 4
 
 bb1:
-    MOV X0, #0
-    ADD X0, X0, #1
     BL InputNum
-    MOV X0, X17
-    SUB X1, X0, #1
-    MOV X2, #0 // Move val from 1 to 6
-    MOV X3, #1 // Move val from 2 to 7
-    MOV X4, X1 // Move val from 5 to 9
+    MOV X1, X17
+    BL InputNum
+    MOV X2, X17
+    MOV X0, #0 // Move val from 1 to 7
+    MOV X4, X1 // Move val from 2 to 5
+    MOV X1, X2 // Move val from 3 to 6
+    MOV X2, #1 // Move val from 4 to 8
 bb2:
-    CMP X0, #0
-    BLE bb4
+    CMP X2, X4
+    BGT bb16
 bb3:
-    ADD X5, X2, X3
-    SUB X6, X0, #1
-    MOV X4, X3 // Move val from 7 to 9
-    MOV X2, X3 // Move val from 7 to 6
-    MOV X3, X5 // Move val from 12 to 7
-    MOV X0, X6 // Move val from 13 to 8
-    B bb2
+    MOV X0, #1 // Move val from 4 to 12
+    MOV X5, X0 // Move val from 7 to 11
 bb4:
-    MOV X17, X2
-    BL OutputNum
-    MOV X17, X4
-    BL OutputNum
-    MOV X17, X3
+    CMP X0, X1
+    BGT bb15
+bb5:
+    MUL X1, X2, X0
+    CMP X1, #3
+    BNE bb7
+bb6:
+    ADD X7, X5, X1
+    MOV X2, X7 // Move val from 19 to 20
+    B bb8
+bb7:
+    MOV X2, X5 // Move val from 11 to 20
+bb8:
+    CMP X1, #6
+    BNE bb10
+bb9:
+    ADD X9, X2, X1
+    MOV X2, X9 // Move val from 26 to 27
+    B bb11
+bb10:
+bb11:
+    CMP X1, #9
+    BNE bb13
+bb12:
+    ADD X1, X2, X1
+    MOV X11, X1 // Move val from 33 to 34
+    B bb14
+bb13:
+    MOV X11, X2 // Move val from 27 to 34
+bb14:
+    ADD X12, X0, #1
+    MOV X5, X11 // Move val from 34 to 11
+    MOV X0, X12 // Move val from 37 to 12
+    B bb4
+bb15:
+    ADD X12, X2, #1
+    MOV X0, X5 // Move val from 11 to 7
+    MOV X2, X12 // Move val from 39 to 8
+    B bb2
+bb16:
+    MOV X17, X0
     BL OutputNum
     BL exit
 
