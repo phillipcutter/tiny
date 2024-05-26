@@ -1,4 +1,4 @@
-#![allow(unused)] // TODO remove this
+// #![allow(unused)] // TODO remove this
 
 use std::process::Command;
 
