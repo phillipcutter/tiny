@@ -54,11 +54,12 @@ bb14:
     CMP X17, #15
     BGE bb16
 bb15:
-    ADD X5, X17, #1
-    MOV X17, X5 // Move val from 43 to 39
+    ADD X0, X17, #1
+    MOV X17, X0 // Move val from 43 to 39
     B bb14
 bb16:
-    MOV X5, #0 // Move val from 1 to 55
+    MOV X0, #0 // Move val from 1 to 55
+    MOV X1, X14 // Move val from 31 to 56
     MOV X15, X17 // Move val from 39 to 57
     B bb21
 bb17:
@@ -68,15 +69,16 @@ bb18:
     CMP X19, #20
     BGE bb20
 bb19:
-    ADD X5, X19, #2
-    MOV X19, X5 // Move val from 52 to 47
+    ADD X0, X19, #2
+    MOV X19, X0 // Move val from 52 to 47
     B bb18
 bb20:
-    MOV X5, X18 // Move val from 46 to 55
-    MOV X14, X19 // Move val from 47 to 56
+    MOV X0, X18 // Move val from 46 to 55
+    MOV X1, X19 // Move val from 47 to 56
 bb21:
     MOV X12, X16 // Move val from 36 to 29
-    MOV X13, X5 // Move val from 55 to 30
+    MOV X13, X0 // Move val from 55 to 30
+    MOV X14, X1 // Move val from 56 to 31
     B bb11
 bb22:
     MOV X17, X12

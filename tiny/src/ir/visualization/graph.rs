@@ -48,7 +48,7 @@ impl Graph {
                         let mut vars = Vec::new();
                         for (var, val) in block.assignments.iter() {
                             if *val == *idx {
-                                vars.push(tokenizer.get_ident(*var as usize));
+                                vars.push(tokenizer.get_ident(*var));
                             }
                         }
                         format!("{}: ({}) phi ({}) ({})", idx, vars.join(", "), l, r)
@@ -82,12 +82,15 @@ impl Graph {
 
         // Add dom labels (this will traverse prev_block until it is None)
         let mut prev_block = block.prev_block.clone();
-        while let Some(prev) = prev_block {
-            if (prev.borrow().block_id != 0) {
+        while prev_block.is_some() {
+            let prev = prev_block.unwrap();
+            if prev.borrow().block_id != 0 {
                 self.dom_labels
                     .insert((prev.borrow().block_id, block.block_id));
             }
-            prev_block = prev.borrow().prev_block.clone();
+            let new_prev_block = prev.borrow().prev_block.clone();
+            drop(prev);
+            prev_block = new_prev_block;
         }
 
         // Traverse branch

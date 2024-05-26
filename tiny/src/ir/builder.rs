@@ -251,7 +251,7 @@ impl IrBuilder {
         for (var, val) in all_body_assignments {
             // Update phi instruction, if any
             // Note: This could and should be improved with a map or array, rather than iterating over the array
-            let original_var_val = header_block.borrow().get_assignment_panic(var as usize);
+            let original_var_val = header_block.borrow().get_assignment_panic(var);
             header_block
                 .borrow_mut()
                 .instructions
@@ -459,7 +459,7 @@ impl IrBuilder {
         assignments_to_update.iter().for_each(|var| {
             block
                 .borrow_mut()
-                .add_assignment((*var) as usize, *ir.get_x().unwrap());
+                .add_assignment(*var, *ir.get_x().unwrap());
         });
 
         self.decrement_stmt_ids_in_block(
@@ -496,9 +496,9 @@ impl IrBuilder {
             .iter()
         {
             join_assignments.insert((
-                *var as usize,
-                fall_through.borrow().get_assignment_panic(*var as usize),
-                *val as usize,
+                { *var },
+                fall_through.borrow().get_assignment_panic(*var),
+                { *val },
             ));
         }
 
@@ -509,9 +509,9 @@ impl IrBuilder {
             .iter()
         {
             join_assignments.insert((
-                *var as usize,
-                *val as usize,
-                branch.borrow().get_assignment_panic(*var as usize),
+                { *var },
+                { *val },
+                branch.borrow().get_assignment_panic(*var),
             ));
         }
 
@@ -525,7 +525,7 @@ impl IrBuilder {
             }
             let phi = block.borrow_mut().add_instruction(IR::Phi(*val1, *val2));
             // Add new assignment to block
-            block.borrow_mut().add_assignment(*var as usize, phi);
+            block.borrow_mut().add_assignment(*var, phi);
         }
 
         branch.borrow_mut().fall_through = Some((*block).clone());

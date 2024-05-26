@@ -1,6 +1,4 @@
-use std::borrow::Borrow;
 use std::collections::HashMap;
-use std::fmt::format;
 
 use super::error::SyntaxError;
 use super::file_reader::FileReader;
@@ -63,7 +61,7 @@ impl Tokenizer {
         if self.reader.is_eof() {
             panic!("Wanted identifier, but found EOF");
         } else {
-            while ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
+            while c.is_ascii_lowercase() || c.is_ascii_uppercase() || c.is_ascii_digit() {
                 s.push(c);
                 c = self.reader.next_char();
             }
@@ -97,7 +95,7 @@ impl Tokenizer {
         self.last_tok_start = self.reader.get_line_position() - 1;
 
         if self.reader.is_eof() {
-            return Ok(Token::EOF);
+            Ok(Token::EOF)
         } else {
             let tok = match c {
                 '=' => {
@@ -167,12 +165,10 @@ impl Tokenizer {
                         } else {
                             Ok(self.match_remaining_to_identifier("fu".into()))
                         }
+                    } else if c == 'i' {
+                        Ok(Token::Fi)
                     } else {
-                        if c == 'i' {
-                            Ok(Token::Fi)
-                        } else {
-                            Ok(self.match_remaining_to_identifier(format!("f{}", c)))
-                        }
+                        Ok(self.match_remaining_to_identifier(format!("f{}", c)))
                     }
                 }
                 'r' => {
@@ -257,9 +253,9 @@ impl Tokenizer {
                 ',' => Ok(Token::Comma),
                 '.' => Ok(Token::Period),
                 _ => {
-                    if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') {
+                    if c.is_ascii_lowercase() || c.is_ascii_uppercase() {
                         Ok(self.match_remaining_to_identifier(c.into()))
-                    } else if '0' <= c && c <= '9' {
+                    } else if c.is_ascii_digit() {
                         self.reader.rewind_once();
                         Ok(self.match_number())
                     } else {
@@ -294,7 +290,7 @@ impl Tokenizer {
 
     fn match_remaining_to_identifier(&mut self, mut s: String) -> Token {
         let mut c = self.reader.next_char();
-        while ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
+        while c.is_ascii_lowercase() || c.is_ascii_uppercase() || c.is_ascii_digit() {
             s.push(c);
             c = self.reader.next_char();
         }
@@ -306,7 +302,7 @@ impl Tokenizer {
         let mut num: Integer = 0;
 
         let mut c = self.reader.next_char();
-        while '0' <= c && c <= '9' {
+        while c.is_ascii_digit() {
             num = num * 10 + (c as Integer - '0' as Integer);
             c = self.reader.next_char();
         }

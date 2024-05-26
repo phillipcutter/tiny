@@ -66,15 +66,7 @@ impl BasicBlock {
         // let next_idx = manager.borrow_mut().get_next_instruction_id();
         let block_id = manager.borrow_mut().get_next_block_id();
 
-        let mut block = BasicBlock {
-            instructions: vec![],
-            branch: None,
-            fall_through: None,
-            manager,
-            block_id,
-            assignments: HashMap::new(),
-            prev_block,
-        };
+        
 
         // block.instructions.push((
         //     next_idx,
@@ -85,7 +77,15 @@ impl BasicBlock {
         //     },
         // ));
 
-        block
+        BasicBlock {
+            instructions: vec![],
+            branch: None,
+            fall_through: None,
+            manager,
+            block_id,
+            assignments: HashMap::new(),
+            prev_block,
+        }
     }
 
     pub fn add_assignment(&mut self, var: usize, val: usize) {
@@ -93,7 +93,7 @@ impl BasicBlock {
     }
 
     pub fn get_assignment(&self, var: usize) -> Option<usize> {
-        match self.assignments.get(&var).map(|val| *val as usize) {
+        match self.assignments.get(&var).copied() {
             Some(v) => Some(v),
             None => self
                 .prev_block
@@ -373,10 +373,7 @@ impl BlockManager {
         };
         let instr_manager_ref = Rc::new(RefCell::new(instr_manager));
 
-        let mut manager = BlockManager {
-            first_block: BasicBlock::new_ref(instr_manager_ref.clone(), None),
-            instr_manager: instr_manager_ref,
-        };
+        
 
         // Remove first empty instruction, so it doesn't take instr id 0
         // manager.first_block.borrow_mut().instructions.remove(0);
@@ -384,7 +381,10 @@ impl BlockManager {
 
         // manager.constant_block.fall_through = Some(Rc::new(manager.first_block));
 
-        manager
+        BlockManager {
+            first_block: BasicBlock::new_ref(instr_manager_ref.clone(), None),
+            instr_manager: instr_manager_ref,
+        }
     }
 
     // pub fn insert_instruction(&mut self, block: &mut BasicBlock, ir: IR) {

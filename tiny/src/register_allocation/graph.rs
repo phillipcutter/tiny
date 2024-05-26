@@ -1,17 +1,17 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::ir::{
-    basic_block::{get_block_branch_ref, get_block_fall_through_ref, BlockRef},
-    ir::IR,
-    program_context::ProgramContext,
-};
 
-use super::allocation_graph::AllocationGraph;
 
 #[derive(Debug, Clone)]
 pub struct Graph {
     pub nodes: BTreeSet<usize>,
     pub edges: BTreeMap<usize, BTreeSet<usize>>,
+}
+
+impl Default for Graph {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Graph {
@@ -25,11 +25,11 @@ impl Graph {
     pub fn insert_edge(&mut self, node: usize, neighbor: usize) {
         self.edges
             .entry(node)
-            .or_insert(BTreeSet::new())
+            .or_default()
             .insert(neighbor);
         self.edges
             .entry(neighbor)
-            .or_insert(BTreeSet::new())
+            .or_default()
             .insert(node);
     }
 

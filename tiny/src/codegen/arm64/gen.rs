@@ -1,6 +1,5 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    iter::Map,
 };
 
 use crate::ir::{
@@ -84,7 +83,7 @@ impl GenContext {
                 if let IR::Phi(_, y) = instr {
                     self.join_want_list
                         .entry(block_id)
-                        .or_insert_with(Vec::new)
+                        .or_default()
                         .push((*y, *id));
                 } else {
                     break; // Phis are always at beginning, so stop after they end
@@ -100,7 +99,7 @@ impl GenContext {
                 if let IR::Phi(x, _) = instr {
                     self.join_want_list
                         .entry(block_id)
-                        .or_insert_with(Vec::new)
+                        .or_default()
                         .push((*x, *id));
                 } else {
                     break; // Phis are always at beginning, so stop after they end
@@ -112,7 +111,7 @@ impl GenContext {
     }
 
     fn get_instr_block_mut(&mut self, id: usize) -> &mut Vec<String> {
-        self.instr_blocks.entry(id).or_insert_with(Vec::new)
+        self.instr_blocks.entry(id).or_default()
     }
 
     fn get_reg(&self, id: usize) -> Option<usize> {
@@ -122,17 +121,12 @@ impl GenContext {
     fn get_const(&self, id: &usize) -> Option<String> {
         // Check first if this is a constant
         let constant_block = self.constant_block.as_ref().unwrap();
-        if let Some(val) = constant_block
+        constant_block
             .borrow()
             .instructions
             .iter()
             .find(|(instr_id, _)| instr_id == id)
-            .map(|(_, v)| v)
-        {
-            Some(format!("#{}", val.get_const_val().unwrap()))
-        } else {
-            None
-        }
+            .map(|(_, v)| v).map(|val| format!("#{}", val.get_const_val().unwrap()))
     }
 
     fn get_val(&self, id: &usize) -> String {
@@ -143,7 +137,7 @@ impl GenContext {
         format!(
             "X{}",
             self.get_reg(*id)
-                .expect(format!("No register for {}", id).as_str())
+                .unwrap_or_else(|| panic!("No register for {}", id))
         )
     }
 
@@ -151,7 +145,7 @@ impl GenContext {
         let target_reg = self.get_reg(target);
         let mut res = Vec::new();
 
-        let mut ensure_is_reg = |x: &usize, reg: usize| {
+        let ensure_is_reg = |x: &usize, reg: usize| {
             if let Some(const_val) = self.get_const(x) {
                 (
                     vec![format!("MOV X{}, {}", reg, const_val)],
@@ -202,14 +196,14 @@ impl GenContext {
             }
             IR::Div(x, y) => {
                 let (mut l, x) = ensure_is_reg(x, target_reg);
-                let (mut r, y) = ensure_is_reg(y, 19);
+                let (r, y) = ensure_is_reg(y, 19);
                 l.extend(r);
                 l.extend(vec![format!("SDIV X{target_reg}, {}, {}", x, y,)]);
                 l
             }
             IR::Mul(x, y) => {
                 let (mut l, x) = ensure_is_reg(x, target_reg);
-                let (mut r, y) = ensure_is_reg(y, 19);
+                let (r, y) = ensure_is_reg(y, 19);
                 l.extend(r);
                 l.extend(vec![format!("MUL X{target_reg}, {}, {}", x, y,)]);
                 l
@@ -286,7 +280,7 @@ impl GenContext {
             .iter()
             .rev()
             .enumerate()
-            .find(|(_, instr)| instr.starts_with("B") && !instr.starts_with("BL"))
+            .find(|(_, instr)| instr.starts_with('B') && !instr.starts_with("BL"))
             .map(|(i, _)| instrs.len() - i - 1)
             .unwrap_or(instrs.len());
 
@@ -295,10 +289,10 @@ impl GenContext {
             // Sort block_join_list by ascending order of from register
             for (from, to) in block_join_list.iter().rev() {
                 // Get register for from and to
-                let from_val = self.get_val(&from);
+                let from_val = self.get_val(from);
 
-                if let Some(_) = self.get_reg(*to) {
-                    let to_val = self.get_val(&to);
+                if self.get_reg(*to).is_some() {
+                    let to_val = self.get_val(to);
 
                     // If not in same register, add move
                     if from_val != to_val {
@@ -314,7 +308,7 @@ impl GenContext {
         // Extend instructions
         self.instr_blocks
             .entry(instr_block_id)
-            .or_insert_with(Vec::new)
+            .or_default()
             .extend(instrs);
 
         // If fall-through, insert instructions in the same current block

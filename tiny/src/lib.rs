@@ -27,7 +27,7 @@ pub fn main() {
 
     let reader = FileReader::new(format!("./tests/programs/{}.tiny", filename).into());
     let mut tokenizer = Tokenizer::new(reader);
-    let mut main;
+    let main;
     {
         let mut parser = Parser::new(tokenizer);
 

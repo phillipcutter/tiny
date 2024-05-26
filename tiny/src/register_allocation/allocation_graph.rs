@@ -29,6 +29,12 @@ pub struct AllocationGraph {
     last_live_set_for_block: BTreeMap<usize, BTreeSet<usize>>,
 }
 
+impl Default for AllocationGraph {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AllocationGraph {
     pub fn new() -> Self {
         AllocationGraph {
@@ -84,7 +90,7 @@ impl AllocationGraph {
     ) {
         let block_id = &block.borrow().block_id;
 
-        if let Some(existing_live_set) = self.last_live_set_for_block.get(&block_id) {
+        if let Some(existing_live_set) = self.last_live_set_for_block.get(block_id) {
             if *existing_live_set == *live_set {
                 return;
             }
@@ -175,7 +181,7 @@ impl AllocationGraph {
                 // Left param will be tracked in branch_live_set for branch side to add to its live_set
                 self.branch_live_set
                     .entry(*block_id)
-                    .or_insert(BTreeSet::new())
+                    .or_default()
                     .insert(*l);
 
                 phi_live_set.insert(*l);
@@ -199,7 +205,7 @@ impl AllocationGraph {
             // Add live set to map
             self.instr_live_set
                 .entry(*id - 1)
-                .or_insert(BTreeSet::new())
+                .or_default()
                 .extend(live_set.clone());
         }
     }
@@ -220,9 +226,7 @@ impl AllocationGraph {
 
         if let Some(branch) = get_block_branch_ref(block.clone()) {
             let branch_id = branch.borrow().block_id;
-            if !self.block_prev_map.contains_key(&branch_id) {
-                self.block_prev_map.insert(branch_id, block_id);
-            }
+            self.block_prev_map.entry(branch_id).or_insert(block_id);
             if branch_id > block_id {
                 // Non-cycle branch
                 self.branched_to_from.insert(branch_id, block.clone());

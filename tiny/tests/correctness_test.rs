@@ -26,7 +26,7 @@ static COMPILER_CSE: bool = true;
 fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     let reader = FileReader::new_from_string(program.to_string());
     let mut tokenizer = Tokenizer::new(reader);
-    let mut main;
+    let main;
     {
         let mut parser = Parser::new(tokenizer);
 
@@ -62,10 +62,10 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     let assignments = allocator.allocate(&ctx);
 
     // If max register is > 16, panic
-    if assignments.iter().map(|(_, reg)| *reg).max().unwrap() > 32 {
+    if assignments.values().copied().max().unwrap() > 32 {
         panic!(
             "Register allocation failed, max register > 16, max: {:?}",
-            assignments.iter().map(|(_, reg)| *reg).max().unwrap()
+            assignments.values().copied().max().unwrap()
         );
     }
 
@@ -81,13 +81,13 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
 
     // Write to file
     let asm_filename = format!("{}/out.s", temp_dir.to_str().unwrap());
-    let mut asm_output = File::create(&asm_filename).unwrap();
+    let mut asm_output = File::create(asm_filename).unwrap();
     asm_output.write_all(res.as_bytes()).unwrap();
 
     // Copy makefile to temp dir
     let makefile = include_str!("Makefile");
     let makefile_filename = format!("{}/Makefile", temp_dir.to_str().unwrap());
-    let mut makefile_output = File::create(&makefile_filename).unwrap();
+    let mut makefile_output = File::create(makefile_filename).unwrap();
     makefile_output.write_all(makefile.as_bytes()).unwrap();
 
     // Cd into test and run `make` to compile the asm

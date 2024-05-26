@@ -8,7 +8,7 @@ pub struct FileReader {
 
 impl FileReader {
     pub fn new(path: String) -> Self {
-        let contents = fs::read_to_string(path.to_owned())
+        let contents = fs::read_to_string(&path)
             .unwrap_or_else(|_| panic!("Could not open file {}", path));
         FileReader {
             // path,

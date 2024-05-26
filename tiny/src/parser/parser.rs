@@ -1,4 +1,3 @@
-use std::borrow::Borrow;
 
 use super::node::Expression;
 use super::node::MainFunc;
@@ -9,7 +8,6 @@ use super::token::ExpressionToken;
 use super::token::RelationToken;
 use super::token::Token;
 use super::tokenizer::Tokenizer;
-use crate::ir::ir::IR;
 use crate::parser::node::Statement;
 
 pub struct Parser {
@@ -116,7 +114,7 @@ impl Parser {
 
         MainFunc {
             global_vars: vars,
-            statements: statements,
+            statements,
         }
     }
 

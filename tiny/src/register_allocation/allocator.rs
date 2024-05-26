@@ -1,8 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap};
 
 use crate::ir::{
-    basic_block::{get_block_branch_ref, get_block_fall_through_ref, BlockRef},
-    ir::IR,
     program_context::ProgramContext,
 };
 
