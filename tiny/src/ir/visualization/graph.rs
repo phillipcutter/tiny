@@ -63,12 +63,9 @@ impl Graph {
         let mut block_annotation = "";
         // If any contain phi instructions, add "join "
         for (_, instr) in block.instructions.iter() {
-            match instr {
-                IR::Phi(_, _) => {
-                    block_annotation = "join\\n";
-                    break;
-                }
-                _ => {}
+            if let IR::Phi(_, _) = instr {
+                block_annotation = "join\\n";
+                break;
             }
         }
 

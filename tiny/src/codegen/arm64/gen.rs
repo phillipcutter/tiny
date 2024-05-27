@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::{
     ir::{
@@ -94,9 +94,8 @@ impl GenContext {
             .allocation
             .spilled_values
             .values()
-            .map(|v| v.keys())
-            .flatten()
-            .map(|v| *v)
+            .flat_map(|v| v.keys())
+            .copied()
             .collect::<BTreeSet<usize>>();
 
         let mut i = 0;
@@ -190,7 +189,7 @@ impl GenContext {
                 ));
             }
         }
-        return None;
+        None
     }
 
     fn get_val_in_reg(
@@ -390,7 +389,7 @@ impl GenContext {
 
     fn insert_instrs(&mut self, instr_block_id: usize, block: BlockRef) {
         // If block already inserted, skip
-        if self.instr_blocks.get(&block.borrow().block_id).is_some() {
+        if self.instr_blocks.contains_key(&block.borrow().block_id) {
             return;
         }
 
@@ -434,8 +433,8 @@ impl GenContext {
                     }
                 } else {
                     // If target is on stack, emit store
-                    if let Some(spilled) = self.allocation.spilled_values.get(&to) {
-                        if let Some(target_val) = spilled.get(&to) {
+                    if let Some(spilled) = self.allocation.spilled_values.get(to) {
+                        if let Some(target_val) = spilled.get(to) {
                             let target_reg = self.get_reg(*target_val).unwrap();
 
                             let (load_instrs, from_val) =
@@ -445,7 +444,7 @@ impl GenContext {
                                 instrs.insert(last_instr_index + i, e.to_owned());
                             }
 
-                            let stack_pos = self.stack_map.get(&to).unwrap();
+                            let stack_pos = self.stack_map.get(to).unwrap();
                             instrs.insert(
                                 last_instr_index + load_instrs.len(),
                                 format!("STR {from_val}, [sp, #{stack_pos}] // load into {to}"),
@@ -478,7 +477,7 @@ impl GenContext {
             let branch_id = branch.borrow().block_id;
 
             // if branch_id in block_map values, skip
-            if self.block_map.get(&branch_id).is_some() {
+            if self.block_map.contains_key(&branch_id) {
                 return;
             }
 

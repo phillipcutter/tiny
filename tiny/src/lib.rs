@@ -19,13 +19,13 @@ static COMPILER_CSE: bool = true;
 
 pub fn main() {
     println!("tiny compiler v0.01 by Phillip Cutter");
-    println!("");
+    println!();
     // let filename = "basic";
     // Get filename from sys.argv[1]
     let filename = std::env::args().nth(1).unwrap_or("spilling".to_string());
     // .expect("Expected filename as first argument");
 
-    let reader = FileReader::new(format!("./tests/programs/{}.tiny", filename).into());
+    let reader = FileReader::new(format!("./tests/programs/{}.tiny", filename));
     let mut tokenizer = Tokenizer::new(reader);
     let main;
     {
@@ -83,8 +83,8 @@ pub fn main() {
     if alloc_result
         .assignments
         .clone()
-        .iter()
-        .map(|(_, reg)| *reg)
+        .values()
+        .copied()
         .max()
         .unwrap()
         > 32

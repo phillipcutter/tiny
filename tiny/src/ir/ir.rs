@@ -32,32 +32,24 @@ pub enum IR {
 
 impl IR {
     pub fn is_branch(&self) -> bool {
-        match self {
-            IR::Bra(_) => true,
-            IR::Bne(_, _) => true,
-            IR::Beq(_, _) => true,
-            IR::Ble(_, _) => true,
-            IR::Blt(_, _) => true,
-            IR::Bge(_, _) => true,
-            IR::Bgt(_, _) => true,
-            _ => false,
-        }
+        matches!(
+            self,
+            IR::Bra(_)
+                | IR::Bne(_, _)
+                | IR::Beq(_, _)
+                | IR::Ble(_, _)
+                | IR::Blt(_, _)
+                | IR::Bge(_, _)
+                | IR::Bgt(_, _)
+        )
     }
 
     pub fn is_io(&self) -> bool {
-        match self {
-            IR::Read => true,
-            IR::Write(_) => true,
-            IR::WriteNL => true,
-            _ => false,
-        }
+        matches!(self, IR::Read | IR::Write(_) | IR::WriteNL)
     }
 
     pub fn is_empty(&self) -> bool {
-        match self {
-            IR::Empty => true,
-            _ => false,
-        }
+        matches!(self, IR::Empty)
     }
 
     pub fn get_assignment_args(&self) -> Vec<usize> {

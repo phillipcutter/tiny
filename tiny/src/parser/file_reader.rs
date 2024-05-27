@@ -8,8 +8,8 @@ pub struct FileReader {
 
 impl FileReader {
     pub fn new(path: String) -> Self {
-        let contents = fs::read_to_string(&path)
-            .unwrap_or_else(|_| panic!("Could not open file {}", path));
+        let contents =
+            fs::read_to_string(&path).unwrap_or_else(|_| panic!("Could not open file {}", path));
         FileReader {
             // path,
             contents,
@@ -48,8 +48,8 @@ impl FileReader {
     }
 
     pub fn rewind_once(&mut self) {
-        if self.idx <= 0 {
-            panic!("Cannot rewind pass file reader index {}", self.idx);
+        if self.idx == 0 {
+            panic!("Cannot rewind past file reader index {}", self.idx);
         }
         self.idx -= 1
     }

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use crate::ir::program_context::ProgramContext;
 
@@ -40,7 +40,7 @@ impl Allocator {
         let mut spilled = BTreeMap::new();
 
         // While any node has more edges than there are registers, spill
-        while (self
+        while self
             .allocation_graph
             .graph
             .edges
@@ -48,12 +48,12 @@ impl Allocator {
             .map(|v| v.len())
             .max()
             .unwrap()
-            > self.register_count)
+            > self.register_count
         {
             self.spill_value(&mut spilled);
         }
 
-        let mut valid_coloring = self.color_graph(&mut assignments);
+        let valid_coloring = self.color_graph(&mut assignments);
 
         if !valid_coloring {
             panic!(
@@ -109,9 +109,8 @@ impl Allocator {
         // Find value with most edges, spill it by adding new nodes for each load/store, and adding to spill map
         let spilled_vals = spilled
             .values()
-            .map(|v| v.keys().chain(v.values()))
-            .flatten()
-            .map(|v| *v)
+            .flat_map(|v| v.keys().chain(v.values()))
+            .copied()
             .collect::<HashSet<usize>>();
         let mut vals: Vec<(usize, usize)> = self
             .allocation_graph
@@ -135,7 +134,7 @@ impl Allocator {
         // For each instruction that references this new value, add a node to graph with necessary edges
         let live_set_ids = self.allocation_graph.instr_live_set.clone();
         for &instr_id in self.allocation_graph.instr_map.keys() {
-            if !self.allocation_graph.instr_map.get(&instr_id).is_some() {
+            if !self.allocation_graph.instr_map.contains_key(&instr_id) {
                 continue;
             }
             let instr = self.allocation_graph.instr_map.get(&instr_id).unwrap();

@@ -127,7 +127,7 @@ impl IrBuilder {
         }
     }
 
-    pub fn add_stmts_to_block(&mut self, mut block: BlockRef, stmts: &Vec<Statement>) -> BlockRef {
+    pub fn add_stmts_to_block(&mut self, mut block: BlockRef, stmts: &[Statement]) -> BlockRef {
         if stmts.is_empty() {
             // Output single empty IR
             return block;
@@ -256,13 +256,12 @@ impl IrBuilder {
                 .borrow_mut()
                 .instructions
                 .iter_mut()
-                .for_each(|(id, instr)| match instr {
-                    IR::Phi(l, r) => {
+                .for_each(|(id, instr)| {
+                    if let IR::Phi(l, r) = instr {
                         if *id == original_var_val {
                             *l = val;
                         }
                     }
-                    _ => {}
                 });
         }
 
@@ -296,33 +295,22 @@ impl IrBuilder {
         // Find Phi functions to delete
         let mut phis_to_remove = Vec::new();
         for (id, ir) in block.borrow().instructions.iter() {
-            match ir {
-                IR::Phi(l, r) => {
-                    if *l == *r {
-                        phis_to_remove.push(*id);
-                    }
+            if let IR::Phi(l, r) = ir {
+                if *l == *r {
+                    phis_to_remove.push(*id);
                 }
-                _ => {}
             }
         }
 
         // For each Phi to remove, remove from list and update statement IDs
-        let mut ids_removed = 0;
-        for id in phis_to_remove.iter() {
+        for (ids_removed, id) in phis_to_remove.iter().enumerate() {
             let idx = block
                 .borrow()
                 .instructions
                 .iter()
                 .position(|(i, _)| *i == *id - ids_removed)
                 .unwrap();
-            // Print the instruction to remove
-            // println!(
-            //     "Removing instruction {:?} from block {:?}",
-            //     block.borrow().instructions[idx],
-            //     block.borrow().block_id
-            // );
             self.remove_instr_at_idx(block.clone(), idx);
-            ids_removed += 1;
         }
     }
 
@@ -434,8 +422,7 @@ impl IrBuilder {
         // Sort in descending order
         duplicated_ids.sort_by(|a, b| b.cmp(a));
 
-        let mut ids_removed = 0;
-        for id in duplicated_ids {
+        for (ids_removed, id) in duplicated_ids.into_iter().enumerate() {
             let idx = block
                 .borrow()
                 .instructions
@@ -443,7 +430,6 @@ impl IrBuilder {
                 .position(|(i, _)| *i == *id - ids_removed)
                 .unwrap();
             self.remove_instr_at_idx(block.clone(), idx);
-            ids_removed += 1;
         }
     }
 

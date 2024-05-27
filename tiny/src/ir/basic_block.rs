@@ -66,8 +66,6 @@ impl BasicBlock {
         // let next_idx = manager.borrow_mut().get_next_instruction_id();
         let block_id = manager.borrow_mut().get_next_block_id();
 
-        
-
         // block.instructions.push((
         //     next_idx,
         //     IR {
@@ -373,8 +371,6 @@ impl BlockManager {
         };
         let instr_manager_ref = Rc::new(RefCell::new(instr_manager));
 
-        
-
         // Remove first empty instruction, so it doesn't take instr id 0
         // manager.first_block.borrow_mut().instructions.remove(0);
         // manager.instr_manager.borrow_mut().instruction_counter -= 1;
@@ -394,13 +390,10 @@ impl BlockManager {
     pub fn add_constant(&mut self, val: i32) -> usize {
         // Check if the constant already exists
         for (idx, ir) in self.first_block.borrow_mut().instructions.iter() {
-            match ir {
-                IR::Const(x) => {
-                    if *x == val {
-                        return *idx;
-                    }
+            if let IR::Const(x) = ir {
+                if *x == val {
+                    return *idx;
                 }
-                _ => {}
             }
         }
         self.first_block

@@ -51,14 +51,8 @@ impl AllocationGraph {
 
         // For each block, build live sets upwards
         for (_, block) in block_map.iter() {
-            let block = block;
-
             // Propagate upwards
-            self.propagate_live_set_upwards_starting_at(
-                block.clone(),
-                &block_map,
-                &mut BTreeSet::new(),
-            );
+            self.propagate_live_set_upwards_starting_at(block.clone(), &mut BTreeSet::new());
         }
 
         // Iterate through instr_live_set and add edges
@@ -75,7 +69,6 @@ impl AllocationGraph {
     fn propagate_live_set_upwards_starting_at(
         &mut self,
         block: BlockRef,
-        block_map: &BTreeMap<usize, BlockRef>,
         live_set: &mut BTreeSet<usize>,
     ) {
         let block_id = &block.borrow().block_id;
@@ -97,22 +90,14 @@ impl AllocationGraph {
             let mut branch_live_set = live_set.clone();
             branch_live_set.extend(branch_vals);
 
-            self.propagate_live_set_upwards_starting_at(
-                prev_branch.clone(),
-                block_map,
-                &mut branch_live_set,
-            );
+            self.propagate_live_set_upwards_starting_at(prev_branch.clone(), &mut branch_live_set);
         }
 
         if let Some(prev_fall) = self.falls_to.get(block_id) {
             let mut fall_live_set = live_set.clone();
             fall_live_set.extend(fall_vals);
 
-            self.propagate_live_set_upwards_starting_at(
-                prev_fall.clone(),
-                block_map,
-                &mut fall_live_set,
-            );
+            self.propagate_live_set_upwards_starting_at(prev_fall.clone(), &mut fall_live_set);
         }
     }
 
