@@ -58,7 +58,7 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     // let mut graph_test_output = File::create(&graph_filename).unwrap();
     // graph_test_output.write_all(res.as_bytes()).unwrap();
 
-    let REGISTERS = 12;
+    let REGISTERS = 3;
     let mut allocator = Allocator::new(REGISTERS);
     let allocation = allocator.allocate(&ctx);
 

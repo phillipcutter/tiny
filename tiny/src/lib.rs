@@ -22,7 +22,7 @@ pub fn main() {
     println!("");
     // let filename = "basic";
     // Get filename from sys.argv[1]
-    let filename = std::env::args().nth(1).unwrap_or("if".to_string());
+    let filename = std::env::args().nth(1).unwrap_or("spilling".to_string());
     // .expect("Expected filename as first argument");
 
     let reader = FileReader::new(format!("./tests/programs/{}.tiny", filename).into());
@@ -73,7 +73,7 @@ pub fn main() {
 
     println!("Allocating registers...");
 
-    let mut allocator = Allocator::new(7);
+    let mut allocator = Allocator::new(3);
 
     let alloc_result = allocator.allocate(&ctx);
 

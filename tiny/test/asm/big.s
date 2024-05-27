@@ -2,97 +2,158 @@
 .align 4
 
 bb1:
-    SUB sp, sp, #16 // reserve space
+    SUB sp, sp, #160 // reserve space
     BL InputNum
     MOV X0, X17
+    STR X0, [sp, #0] // store 2 on stack
     BL InputNum
-    MOV X1, X17
-    ADD X2, X0, X1
-    SUB X3, X0, X1
-    MUL X4, X0, X1
+    MOV X0, X17
+    STR X0, [sp, #8] // store 3 on stack
+    LDR X2, [sp, #0] // load 2 from stack
+    LDR X1, [sp, #8] // load 3 from stack
+    ADD X0, X2, X1
+    STR X0, [sp, #16] // store 4 on stack
+    LDR X2, [sp, #0] // load 2 from stack
+    LDR X1, [sp, #8] // load 3 from stack
+    SUB X0, X2, X1
+    STR X0, [sp, #24] // store 5 on stack
+    LDR X2, [sp, #0] // load 2 from stack
+    LDR X1, [sp, #8] // load 3 from stack
+    MUL X0, X2, X1
+    STR X0, [sp, #32] // store 6 on stack
+    LDR X1, [sp, #8] // load 3 from stack
     CMP X1, #0
     BEQ bb3
 bb2:
-    SDIV X0, X0, X1
+    LDR X1, [sp, #0] // load 2 from stack
+    LDR X0, [sp, #8] // load 3 from stack
+    SDIV X0, X1, X0
+    MOV X1, X0 // Move val from 9 to 10
     B bb4
 bb3:
+    MOV X1, #0 // Move val from 1 to 10
 bb4:
-    MOV X0, #0 // Move val from 1 to 13
-    MOV X1, #0 // Move val from 1 to 14
+    MOV X0, #0
+    STR X0, [sp, #40] // load into 13
+    MOV X0, #0
+    STR X0, [sp, #48] // load into 14
 bb5:
+    LDR X0, [sp, #40] // load 13 from stack
     CMP X0, #5
     BGE bb10
 bb6:
-    ADD X5, X0, #1
-    CMP X5, #3
+    LDR X0, [sp, #40] // load 13 from stack
+    ADD X0, X0, #1
+    STR X0, [sp, #56] // store 19 on stack
+    LDR X0, [sp, #56] // load 19 from stack
+    CMP X0, #3
     BGE bb8
 bb7:
-    ADD X0, X1, X5
+    LDR X0, [sp, #48] // load 14 from stack
+    LDR X1, [sp, #56] // load 19 from stack
+    ADD X0, X0, X1
+    STR X0, [sp, #64] // load into 25
     B bb9
 bb8:
-    SUB X0, X1, X5
+    LDR X0, [sp, #48] // load 14 from stack
+    LDR X1, [sp, #56] // load 19 from stack
+    SUB X1, X0, X1
+    STR X1, [sp, #64] // load into 25
 bb9:
-    MOV X0, X5 // Move val from 19 to 13
-    MOV X1, X0 // Move val from 25 to 14
+    LDR X0, [sp, #56] // load 19 from stack
+    STR X0, [sp, #40] // load into 13
+    LDR X1, [sp, #64] // load 25 from stack
+    STR X1, [sp, #48] // load into 14
     B bb5
 bb10:
-    MOV X5, X2 // Move val from 4 to 29
-    MOV X6, X3 // Move val from 5 to 30
-    MOV X1, X0 // Move val from 13 to 31
-    MOV X0, X1 // Move val from 14 to 32
+    LDR X0, [sp, #16] // load 4 from stack
+    STR X0, [sp, #72] // load into 29
+    LDR X0, [sp, #24] // load 5 from stack
+    STR X0, [sp, #80] // load into 30
+    LDR X1, [sp, #40] // load 13 from stack
+    STR X1, [sp, #88] // load into 31
+    LDR X2, [sp, #48] // load 14 from stack
+    STR X2, [sp, #96] // load into 32
 bb11:
-    CMP X5, #10
+    LDR X0, [sp, #72] // load 29 from stack
+    CMP X0, #10
     BGE bb22
 bb12:
-    ADD X7, X5, #1
-    CMP X6, #5
+    LDR X0, [sp, #72] // load 29 from stack
+    ADD X0, X0, #1
+    STR X0, [sp, #104] // store 36 on stack
+    LDR X1, [sp, #80] // load 30 from stack
+    CMP X1, #5
     BLE bb17
 bb13:
-    MOV X2, X0 // Move val from 32 to 39
+    LDR X1, [sp, #96] // load 32 from stack
+    STR X1, [sp, #112] // load into 39
 bb14:
-    CMP X2, #15
+    LDR X0, [sp, #112] // load 39 from stack
+    CMP X0, #15
     BGE bb16
 bb15:
-    ADD X0, X2, #1
-    MOV X2, X0 // Move val from 43 to 39
+    LDR X0, [sp, #112] // load 39 from stack
+    ADD X0, X0, #1
+    STR X0, [sp, #112] // load into 39
     B bb14
 bb16:
-    MOV X8, #0 // Move val from 1 to 55
-    MOV X9, X1 // Move val from 31 to 56
-    MOV X10, X2 // Move val from 39 to 57
+    MOV X0, #0
+    STR X0, [sp, #136] // load into 55
+    LDR X1, [sp, #88] // load 31 from stack
+    STR X1, [sp, #144] // load into 56
+    LDR X2, [sp, #112] // load 39 from stack
+    STR X2, [sp, #152] // load into 57
     B bb21
 bb17:
-    ADD X5, X6, #1
-    MOV X6, X1 // Move val from 31 to 47
+    LDR X0, [sp, #80] // load 30 from stack
+    ADD X2, X0, #1
+    STR X2, [sp, #120] // store 46 on stack
+    LDR X1, [sp, #88] // load 31 from stack
+    STR X1, [sp, #128] // load into 47
 bb18:
-    CMP X6, #20
+    LDR X0, [sp, #128] // load 47 from stack
+    CMP X0, #20
     BGE bb20
 bb19:
-    ADD X1, X6, #2
-    MOV X6, X1 // Move val from 52 to 47
+    LDR X0, [sp, #128] // load 47 from stack
+    ADD X0, X0, #2
+    STR X0, [sp, #128] // load into 47
     B bb18
 bb20:
-    MOV X8, X5 // Move val from 46 to 55
-    MOV X9, X6 // Move val from 47 to 56
-    MOV X10, X0 // Move val from 32 to 57
+    LDR X0, [sp, #120] // load 46 from stack
+    STR X0, [sp, #136] // load into 55
+    LDR X2, [sp, #128] // load 47 from stack
+    STR X2, [sp, #144] // load into 56
+    LDR X1, [sp, #96] // load 32 from stack
+    STR X1, [sp, #152] // load into 57
 bb21:
-    MOV X5, X7 // Move val from 36 to 29
-    MOV X6, X8 // Move val from 55 to 30
-    MOV X1, X9 // Move val from 56 to 31
-    MOV X0, X10 // Move val from 57 to 32
+    LDR X1, [sp, #104] // load 36 from stack
+    STR X1, [sp, #72] // load into 29
+    LDR X1, [sp, #136] // load 55 from stack
+    STR X1, [sp, #80] // load into 30
+    LDR X0, [sp, #144] // load 56 from stack
+    STR X0, [sp, #88] // load into 31
+    LDR X0, [sp, #152] // load 57 from stack
+    STR X0, [sp, #96] // load into 32
     B bb11
 bb22:
-    MOV X17, X5
+    LDR X0, [sp, #72] // load 29 from stack
+    MOV X17, X0
     BL OutputNum
-    MOV X17, X6
+    LDR X0, [sp, #80] // load 30 from stack
+    MOV X17, X0
     BL OutputNum
-    MOV X17, X4
+    LDR X0, [sp, #32] // load 6 from stack
+    MOV X17, X0
     BL OutputNum
-    MOV X17, X3
+    LDR X0, [sp, #24] // load 5 from stack
+    MOV X17, X0
     BL OutputNum
-    MOV X17, X4
+    LDR X0, [sp, #32] // load 6 from stack
+    MOV X17, X0
     BL OutputNum
-    ADD sp, sp, #16 // restore stack
+    ADD sp, sp, #160 // restore stack
     BL exit
 
 

@@ -78,13 +78,10 @@ impl Tokenizer {
     }
 
     pub fn get_next(&mut self) -> Result<Token, SyntaxError> {
-        match self.next.as_ref() {
-            Some(t) => {
-                let tok = t.clone();
-                self.next = None;
-                return Ok(tok);
-            }
-            _ => (),
+        if let Some(t) = self.next.as_ref() {
+            let tok = t.clone();
+            self.next = None;
+            return Ok(tok);
         }
 
         let mut c = self.reader.next_char();
@@ -159,6 +156,7 @@ impl Tokenizer {
                 }
                 'f' => {
                     c = self.reader.next_char();
+
                     if c == 'u' {
                         if self.match_str("nction") {
                             Ok(Token::Function)
@@ -168,7 +166,9 @@ impl Tokenizer {
                     } else if c == 'i' {
                         Ok(Token::Fi)
                     } else {
-                        Ok(self.match_remaining_to_identifier(format!("f{}", c)))
+                        self.reader.rewind_once();
+
+                        Ok(self.match_remaining_to_identifier("f".into()))
                     }
                 }
                 'r' => {
@@ -180,6 +180,7 @@ impl Tokenizer {
                 }
                 'v' => {
                     c = self.reader.next_char();
+
                     if c == 'a' {
                         if self.match_str("r") {
                             Ok(Token::Var)
@@ -193,6 +194,8 @@ impl Tokenizer {
                             Ok(self.match_remaining_to_identifier("vo".into()))
                         }
                     } else {
+                        self.reader.rewind_once();
+
                         Ok(self.match_remaining_to_identifier('v'.into()))
                     }
                 }

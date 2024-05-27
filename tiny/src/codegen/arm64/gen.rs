@@ -42,7 +42,8 @@ impl GenContext {
 
         // Determine stack positions for spilled values
         self.build_stack_map();
-        let stack_size = (self.stack_map.len() + 1) * 16;
+        let mut stack_size = self.stack_map.len() * 8;
+        stack_size += stack_size % 16; // Ensure stack_size is 16-byte aligned
 
         // Iterate over all blocks, process Phis and create join-want-list
         self.process_phis(
@@ -57,15 +58,19 @@ impl GenContext {
         );
 
         // Reserve space on stack
-        self.get_instr_block_mut(1)
-            .insert(0, format!("SUB sp, sp, #{stack_size} // reserve space"));
+        if stack_size > 0 {
+            self.get_instr_block_mut(1)
+                .insert(0, format!("SUB sp, sp, #{stack_size} // reserve space"));
+        }
 
         // Restore stack pointer and branch to exit at last block
         let last_block = self.instr_blocks.keys().max().unwrap();
-        self.get_instr_block_mut(*last_block).extend(vec![
-            format!("ADD sp, sp, #{stack_size} // restore stack"),
-            "BL exit".into(),
-        ]);
+        let mut last_instrs = vec![];
+        if stack_size > 0 {
+            last_instrs.push(format!("ADD sp, sp, #{stack_size} // restore stack"));
+        }
+        last_instrs.push("BL exit".into());
+        self.get_instr_block_mut(*last_block).extend(last_instrs);
 
         // Build assembly into string
         let mut generated_asm = String::new();

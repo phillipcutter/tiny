@@ -1,4 +1,3 @@
-
 use super::node::Expression;
 use super::node::MainFunc;
 use super::node::Relation;
@@ -196,6 +195,8 @@ impl Parser {
     fn factor(&mut self) -> Expression {
         let t = self.tokenizer.preview_next();
 
+        dbg!("factor", &t);
+
         if t == Token::LParen {
             self.tokenizer.get_next().unwrap(); // Consume
             let expr = self.expression();
@@ -210,6 +211,7 @@ impl Parser {
             // Get list of arguments
             let mut args: Vec<Expression> = vec![];
             while self.tokenizer.preview_next() != Token::RParen {
+                dbg!(self.tokenizer.preview_next());
                 if !args.is_empty() {
                     self.expect_next_token(Token::Comma);
                 }

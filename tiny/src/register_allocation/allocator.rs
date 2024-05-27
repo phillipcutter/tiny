@@ -48,18 +48,18 @@ impl Allocator {
 
         // panic!("test");
 
-        // while (self
-        //     .allocation_graph
-        //     .graph
-        //     .edges
-        //     .values()
-        //     .map(|v| v.len())
-        //     .max()
-        //     .unwrap()
-        //     > self.register_count + 7)
-        // {
-        //     self.spill_value(&mut spilled);
-        // }
+        while (self
+            .allocation_graph
+            .graph
+            .edges
+            .values()
+            .map(|v| v.len())
+            .max()
+            .unwrap()
+            > self.register_count)
+        {
+            self.spill_value(&mut spilled);
+        }
 
         let mut valid_coloring = self.color_graph(&mut assignments, &mut spilled);
         while !valid_coloring {
@@ -71,7 +71,8 @@ impl Allocator {
             valid_coloring = self.color_graph(&mut assignments, &mut spilled);
             // panic!("No valid coloring available");
         }
-        // dbg!(&self.allocation_graph.graph);
+        dbg!(&self.allocation_graph.graph);
+        dbg!(&self.allocation_graph.instr_live_set);
 
         dbg!(Allocation {
             assignments,
@@ -106,6 +107,8 @@ impl Allocator {
             .map(|(val, edges)| (*val, edges.len()))
             .collect();
         vals.sort_by_key(|(val, edges)| *edges);
+        vals.reverse();
+
         let val = *vals
             .iter()
             .map(|(val, edges)| val)
@@ -118,9 +121,7 @@ impl Allocator {
 
         // For each instruction that references this new value, add a node to graph with necessary edges
         let live_set_ids = self.allocation_graph.instr_live_set.clone();
-        for live_set_id in live_set_ids.keys() {
-            let instr_id = live_set_id + 1;
-
+        for &instr_id in self.allocation_graph.instr_map.keys() {
             if !self.allocation_graph.instr_map.get(&instr_id).is_some() {
                 continue;
             }
@@ -137,11 +138,13 @@ impl Allocator {
                     .instr_live_set
                     .entry(instr_id - 1)
                     .or_default();
-                for other_id in live_set.iter() {
-                    self.allocation_graph
-                        .graph
-                        .insert_edge(next_val_id, *other_id);
-                }
+                // for other_id in live_set.iter() {
+                //     if *other_id != val {
+                //         self.allocation_graph
+                //             .graph
+                //             .insert_edge(next_val_id, *other_id);
+                //     }
+                // }
 
                 // Add value to live_set
                 live_set.insert(next_val_id);
@@ -167,11 +170,13 @@ impl Allocator {
                     .instr_live_set
                     .entry(instr_id)
                     .or_default();
-                for other_id in next_live_set.iter() {
-                    self.allocation_graph
-                        .graph
-                        .insert_edge(next_val_id, *other_id);
-                }
+                // for other_id in next_live_set.iter() {
+                //     if *other_id != val {
+                //         self.allocation_graph
+                //             .graph
+                //             .insert_edge(next_val_id, *other_id);
+                //     }
+                // }
 
                 // Add value to live_set
                 next_live_set.insert(next_val_id);
@@ -184,6 +189,21 @@ impl Allocator {
 
                 // Increment next_val_id
                 next_val_id += 1;
+            }
+        }
+
+        // Remove val from all live sets
+        for live_set in self.allocation_graph.instr_live_set.values_mut() {
+            live_set.remove(&val);
+        }
+
+        // Connect edges with new values
+        for live_set in self.allocation_graph.instr_live_set.values() {
+            for l in live_set.iter() {
+                // self.allocation_graph.graph.nodes.insert(*l);
+                for r in live_set.iter() {
+                    self.allocation_graph.graph.insert_edge(*l, *r);
+                }
             }
         }
     }

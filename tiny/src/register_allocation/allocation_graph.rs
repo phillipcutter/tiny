@@ -255,15 +255,15 @@ impl AllocationGraph {
         // Add edge between each phi and other Phi's args
         for (id, _, _) in phis.clone() {
             for (other_id, l, r) in phis.clone() {
-                if id != other_id {
-                    // Add edges
-                    let live_set = self.instr_live_set.entry(id - 1).or_default();
-                    live_set.insert(l);
-                    live_set.insert(r);
-                    live_set.insert(id);
-                    // self.graph.insert_edge(id, l);
-                    // self.graph.insert_edge(id, r);
-                }
+                // if id != other_id {
+                // Add edges
+                let live_set = self.instr_live_set.entry(id - 1).or_default();
+                live_set.insert(l);
+                live_set.insert(r);
+                live_set.insert(id);
+                // self.graph.insert_edge(id, l);
+                // self.graph.insert_edge(id, r);
+                // }
             }
         }
 
