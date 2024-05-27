@@ -77,7 +77,6 @@ pub fn main() {
 
     let alloc_result = allocator.allocate(&ctx);
 
-    dbg!(&alloc_result);
     // panic!("Intentional stop");
 
     // If max register is > 16, panic

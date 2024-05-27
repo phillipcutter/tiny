@@ -26,28 +26,20 @@ impl Allocator {
     }
 
     pub fn allocate(&mut self, ctx: &ProgramContext) -> Allocation {
-        // TODO what do we do if we have an instruction that goes unused (no reference?)
-
         // Traverse to bottom (block with largest block_id)
         let first = ctx.main.first_block.clone();
 
         // Build interference graph from bottom, upwards, building down as needed too
         self.allocation_graph.build_from(first);
 
-        // dbg!(&self.allocation_graph.graph);
-
         self.allocation_graph.remove_cmps();
         self.allocation_graph.remove_consts();
-
-        dbg!(&self.allocation_graph.graph);
-        dbg!(&self.allocation_graph.instr_live_set);
 
         // Assign registers
         let mut assignments = BTreeMap::new();
         let mut spilled = BTreeMap::new();
 
-        // panic!("test");
-
+        // While any node has more edges than there are registers, spill
         while (self
             .allocation_graph
             .graph
@@ -61,44 +53,66 @@ impl Allocator {
             self.spill_value(&mut spilled);
         }
 
-        let mut valid_coloring = self.color_graph(&mut assignments, &mut spilled);
-        while !valid_coloring {
-            // Spill a value (requires new values for each load/store)
-            self.spill_value(&mut spilled);
+        let mut valid_coloring = self.color_graph(&mut assignments);
 
-            assignments = BTreeMap::new();
-            // dbg!(&self.allocation_graph.graph);
-            valid_coloring = self.color_graph(&mut assignments, &mut spilled);
-            // panic!("No valid coloring available");
+        if !valid_coloring {
+            panic!(
+                "Register allocation impossible for CFG with {:?} registers",
+                self.register_count
+            );
         }
-        dbg!(&self.allocation_graph.graph);
-        dbg!(&self.allocation_graph.instr_live_set);
 
-        dbg!(Allocation {
+        Allocation {
             assignments,
             spilled_values: spilled,
-        })
+        }
+    }
+
+    fn color_graph(&mut self, assignments: &mut BTreeMap<usize, usize>) -> bool {
+        let graph = self.allocation_graph.graph.clone();
+
+        // If assignments == number of edges, we've assigned all values
+        if assignments.len() == graph.nodes.len() {
+            return true;
+        }
+
+        // Get first node without color assigned
+        let node = *graph
+            .nodes
+            .iter()
+            .find(|n| !assignments.contains_key(n))
+            .unwrap();
+
+        // Assign first color that neighbor doesn't have
+        for color in 0..self.register_count {
+            if graph.is_safe(node, color, assignments) {
+                // Assign color
+                assignments.insert(node, color);
+
+                // Try coloring rest of graph from here
+                let valid = self.color_graph(assignments);
+                if valid {
+                    return true;
+                }
+
+                // Remove color assignment, try again
+                assignments.remove(&node);
+            }
+        }
+
+        false
     }
 
     fn spill_value(&mut self, spilled: &mut BTreeMap<usize, BTreeMap<usize, usize>>) {
         let mut next_val_id = self.allocation_graph.graph.nodes.iter().max().unwrap() + 1;
 
-        // Find a value (random right now), spill it by adding new nodes for each load/store, and adding to spill map
-        // dbg!(&spilled);
+        // Find value with most edges, spill it by adding new nodes for each load/store, and adding to spill map
         let spilled_vals = spilled
             .values()
             .map(|v| v.keys().chain(v.values()))
             .flatten()
             .map(|v| *v)
             .collect::<HashSet<usize>>();
-        // dbg!(&spilled_vals);
-        // let val = *self
-        //     .allocation_graph
-        //     .graph
-        //     .nodes
-        //     .iter()
-        //     .find(|v| !spilled_vals.contains(v))
-        //     .unwrap();
         let mut vals: Vec<(usize, usize)> = self
             .allocation_graph
             .graph
@@ -114,7 +128,6 @@ impl Allocator {
             .map(|(val, edges)| val)
             .find(|v| !spilled_vals.contains(v))
             .unwrap();
-        println!("Spilling {:?}", val);
 
         // Remove it from graph
         self.allocation_graph.graph.remove_node(val);
@@ -138,13 +151,6 @@ impl Allocator {
                     .instr_live_set
                     .entry(instr_id - 1)
                     .or_default();
-                // for other_id in live_set.iter() {
-                //     if *other_id != val {
-                //         self.allocation_graph
-                //             .graph
-                //             .insert_edge(next_val_id, *other_id);
-                //     }
-                // }
 
                 // Add value to live_set
                 live_set.insert(next_val_id);
@@ -170,13 +176,6 @@ impl Allocator {
                     .instr_live_set
                     .entry(instr_id)
                     .or_default();
-                // for other_id in next_live_set.iter() {
-                //     if *other_id != val {
-                //         self.allocation_graph
-                //             .graph
-                //             .insert_edge(next_val_id, *other_id);
-                //     }
-                // }
 
                 // Add value to live_set
                 next_live_set.insert(next_val_id);
@@ -206,51 +205,5 @@ impl Allocator {
                 }
             }
         }
-    }
-
-    fn color_graph(
-        &mut self,
-        assignments: &mut BTreeMap<usize, usize>,
-        spilled: &mut BTreeMap<usize, BTreeMap<usize, usize>>,
-    ) -> bool {
-        let graph = self.allocation_graph.graph.clone();
-
-        // If assignments == number of edges, we've assigned all values
-        if assignments.len() == graph.nodes.len() {
-            return true;
-        }
-
-        // Get first node without color assigned
-        let node = *graph
-            .nodes
-            .iter()
-            .find(|n| !assignments.contains_key(n))
-            .unwrap();
-
-        // Assign first color that neighbor doesn't have
-        for color in 0..self.register_count {
-            // if graph.edges.get(&node).is_some() {
-            if graph.is_safe(node, color, assignments) {
-                // Assign color
-                assignments.insert(node, color);
-
-                // Try coloring rest of graph from here
-                let valid = self.color_graph(assignments, spilled);
-                if valid {
-                    return true;
-                }
-
-                // Remove color assignment, try again
-                assignments.remove(&node);
-            }
-            // } else {
-            //     // Any color is safe, no neighbors
-            //     assignments.insert(node, color);
-
-            //     return self.color_graph(assignments, spilled);
-            // }
-        }
-
-        false
     }
 }
