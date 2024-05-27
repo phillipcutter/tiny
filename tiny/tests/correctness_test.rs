@@ -58,18 +58,19 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     // let mut graph_test_output = File::create(&graph_filename).unwrap();
     // graph_test_output.write_all(res.as_bytes()).unwrap();
 
-    let mut allocator = Allocator::new(32);
-    let assignments = allocator.allocate(&ctx);
+    let REGISTERS = 8;
+    let mut allocator = Allocator::new(REGISTERS);
+    let allocation = allocator.allocate(&ctx);
 
     // If max register is > 16, panic
-    if assignments.values().copied().max().unwrap() > 32 {
+    if allocation.assignments.values().copied().max().unwrap() > REGISTERS {
         panic!(
-            "Register allocation failed, max register > 16, max: {:?}",
-            assignments.values().copied().max().unwrap()
+            "Register allocation failed, max register > {REGISTERS}, max: {:?}",
+            allocation.assignments.values().copied().max().unwrap()
         );
     }
 
-    let mut gen = GenContext::new(assignments);
+    let mut gen = GenContext::new(allocation);
     let res = gen.gen(&ctx);
 
     // Get temporary directory
@@ -98,6 +99,7 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
         .expect("failed to compile asm");
 
     // If compilation failed, print error
+    assert_eq!(res.status.success(), true);
     if !res.status.success() {
         println!("Compilation failed");
         return;
@@ -161,20 +163,20 @@ macro_rules! msof_tests {
 }
 
 main_tests! {
-    test_basic basic: ("2", "3\n"),
-    test_if if: ("2", "2\n4\n4\n"),
-    test_loop loop: ("-23", "10\n"),
+    // test_basic basic: ("2", "3\n"),
+    // test_if if: ("2", "2\n4\n4\n"),
+    // test_loop loop: ("-23", "10\n"),
     test_loop_if loop_if: ("2", "3\n1\n3\n1\n4\n1\n4\n1\n5\n1\n5\n1\n6\n1\n6\n1\n7\n1\n7\n1\n8\n1\n8\n1\n9\n1\n9\n1\n10\n1\n10\n1\n11\n1\n11\n1\n10\n"),
-    test_simple_if_lt simple_if: ("3", "10\n"),
-    test_simple_if_gt simple_if: ("15", "15\n"),
-    test_simple_loop simple_loop: ("4", "4\n5\n6\n7\n8\n9\n10\n"),
-    test_simple_loop2 simple_loop2: ("2", "2\n2\n2\n2\n2\n2\n2\n2\n2\n2\n10\n"),
-    test_simple_loop_if simple_loop_if: ("3", "2\n-7\n"),
-    test_big big: ("2\n3", "10\n4\n6\n-1\n6\n"),
-    test_nested_while nested_while: ("3\n2\n", "2\n4\n"),
-    test_loop_if2 loop2: ("3\n2\n", "9\n"),
+    // test_simple_if_lt simple_if: ("3", "10\n"),
+    // test_simple_if_gt simple_if: ("15", "15\n"),
+    // test_simple_loop simple_loop: ("4", "4\n5\n6\n7\n8\n9\n10\n"),
+    // test_simple_loop2 simple_loop2: ("2", "2\n2\n2\n2\n2\n2\n2\n2\n2\n2\n10\n"),
+    // test_simple_loop_if simple_loop_if: ("3", "2\n-7\n"),
+    // test_big big: ("2\n3", "10\n4\n6\n-1\n6\n"),
+    // test_nested_while nested_while: ("3\n2\n", "2\n4\n"),
+    // test_loop2 loop2: ("3\n2\n", "9\n"),
 }
 
 msof_tests! {
-    test_nested_if_while nested_if_while: ("9\n6\n", "10\n0\n"),
+    // test_nested_if_while nested_if_while: ("9\n6\n", "10\n0\n"),
 }

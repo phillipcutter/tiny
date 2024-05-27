@@ -73,16 +73,27 @@ pub fn main() {
 
     println!("Allocating registers...");
 
-    let mut allocator = Allocator::new(32);
+    let mut allocator = Allocator::new(8);
 
-    let assignments = allocator.allocate(&ctx);
+    let alloc_result = allocator.allocate(&ctx);
+
+    dbg!(&alloc_result);
+    // panic!("Intentional stop");
 
     // If max register is > 16, panic
-    if assignments.iter().map(|(_, reg)| *reg).max().unwrap() > 32 {
+    if alloc_result
+        .assignments
+        .clone()
+        .iter()
+        .map(|(_, reg)| *reg)
+        .max()
+        .unwrap()
+        > 32
+    {
         panic!("Register allocation failed, max register > 16");
     }
 
-    let mut gen = GenContext::new(assignments);
+    let mut gen = GenContext::new(alloc_result);
 
     let res = gen.gen(&ctx);
 

@@ -1,8 +1,6 @@
-use std::collections::{BTreeMap};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use crate::ir::{
-    program_context::ProgramContext,
-};
+use crate::ir::program_context::ProgramContext;
 
 use super::allocation_graph::AllocationGraph;
 
@@ -10,6 +8,13 @@ use super::allocation_graph::AllocationGraph;
 pub struct Allocator {
     register_count: usize,
     allocation_graph: AllocationGraph,
+}
+
+#[derive(Debug)]
+pub struct Allocation {
+    pub assignments: BTreeMap<usize, usize>,
+    // Instruction is key, val is map of SSA val to new target val (which should have a register)
+    pub spilled_values: BTreeMap<usize, BTreeMap<usize, usize>>,
 }
 
 impl Allocator {
@@ -20,7 +25,7 @@ impl Allocator {
         }
     }
 
-    pub fn allocate(&mut self, ctx: &ProgramContext) -> BTreeMap<usize, usize> {
+    pub fn allocate(&mut self, ctx: &ProgramContext) -> Allocation {
         // TODO what do we do if we have an instruction that goes unused (no reference?)
 
         // Traverse to bottom (block with largest block_id)
@@ -33,16 +38,108 @@ impl Allocator {
 
         // Assign registers
         let mut assignments = BTreeMap::new();
-        let valid_coloring = self.color_graph(&mut assignments);
+        let mut spilled = BTreeMap::new();
+        let mut valid_coloring = self.color_graph(&mut assignments, &mut spilled);
+        while !valid_coloring {
+            // Spill a value (requires new values for each load/store)
+            self.spill_value(&mut spilled);
 
-        if !valid_coloring {
-            panic!("No valid coloring available");
+            assignments = BTreeMap::new();
+            dbg!(&self.allocation_graph.graph);
+            valid_coloring = self.color_graph(&mut assignments, &mut spilled);
+            // panic!("No valid coloring available");
         }
 
-        assignments
+        dbg!(Allocation {
+            assignments,
+            spilled_values: spilled,
+        })
     }
 
-    fn color_graph(&mut self, assignments: &mut BTreeMap<usize, usize>) -> bool {
+    fn spill_value(&mut self, spilled: &mut BTreeMap<usize, BTreeMap<usize, usize>>) {
+        let mut next_val_id = self.allocation_graph.graph.nodes.iter().max().unwrap() + 1;
+
+        // Find a value (random right now), spill it by adding new nodes for each load/store, and adding to spill map
+        let spilled_vals = spilled
+            .values()
+            .map(|v| v.values())
+            .flatten()
+            .map(|v| *v)
+            .collect::<HashSet<usize>>();
+        let val = *self
+            .allocation_graph
+            .graph
+            .nodes
+            .iter()
+            .find(|v| !spilled_vals.contains(v))
+            .unwrap();
+        println!("Spilling {:?}", val);
+
+        // Remove it from graph
+        self.allocation_graph.graph.remove_node(val);
+
+        // For each instruction that references this new value, add a node to graph with necessary edges
+        for (live_set_id, live_set) in self.allocation_graph.instr_live_set.iter() {
+            let instr_id = live_set_id + 1;
+            let instr = self.allocation_graph.instr_map.get(&instr_id).unwrap();
+
+            // If val in instr arguments
+            if instr.get_assignment_args().contains(&val) {
+                // Add new node to graph
+                self.allocation_graph.graph.nodes.insert(next_val_id);
+
+                // Add edge for every value in instr's live set
+                for other_id in live_set.iter() {
+                    self.allocation_graph
+                        .graph
+                        .insert_edge(next_val_id, *other_id);
+                }
+
+                // Add to spilled val map
+                spilled
+                    .entry(instr_id)
+                    .or_default()
+                    .insert(val, next_val_id);
+
+                // Increment next_val_id
+                next_val_id += 1;
+            } else if instr_id == val {
+                println!("instr_id == val: {} == {}", instr_id, val);
+                // This instruction generates the value that is spilled
+
+                // Add new node to graph
+                self.allocation_graph.graph.nodes.insert(next_val_id);
+
+                // Add edge for every value in live set after instr_id
+                let empty = BTreeSet::new();
+                let next_live_set = self
+                    .allocation_graph
+                    .instr_live_set
+                    .get(&instr_id)
+                    .unwrap_or(&empty);
+                for other_id in next_live_set.iter() {
+                    self.allocation_graph
+                        .graph
+                        .insert_edge(next_val_id, *other_id);
+                }
+
+                // Add to spilled val map for store
+                spilled
+                    .entry(instr_id)
+                    .or_default()
+                    .insert(instr_id, next_val_id);
+
+                // Increment next_val_id
+                next_val_id += 1;
+            }
+        }
+    }
+
+    fn color_graph(
+        &mut self,
+        assignments: &mut BTreeMap<usize, usize>,
+        spilled: &mut BTreeMap<usize, BTreeMap<usize, usize>>,
+    ) -> bool {
         let graph = self.allocation_graph.graph.clone();
 
         // If assignments == number of edges, we've assigned all values
@@ -65,7 +162,7 @@ impl Allocator {
                     assignments.insert(node, color);
 
                     // Try coloring rest of graph from here
-                    let valid = self.color_graph(assignments);
+                    let valid = self.color_graph(assignments, spilled);
                     if valid {
                         return true;
                     }
@@ -77,7 +174,7 @@ impl Allocator {
                 // Any color is safe, no neighbors
                 assignments.insert(node, color);
 
-                return self.color_graph(assignments);
+                return self.color_graph(assignments, spilled);
             }
         }
 

@@ -156,7 +156,6 @@ impl AllocationGraph {
     fn apply_live_set_to_block(&mut self, block: BlockRef, live_set: &mut BTreeSet<usize>) {
         let block_id = &block.borrow().block_id;
 
-        let mut phi_live_set = BTreeSet::new();
         for (id, instr) in block.borrow().instructions.iter().rev() {
             self.instr_map.insert(*id, instr.clone());
 
@@ -183,20 +182,6 @@ impl AllocationGraph {
                     .entry(*block_id)
                     .or_default()
                     .insert(*l);
-
-                phi_live_set.insert(*l);
-                phi_live_set.insert(*id);
-                phi_live_set.insert(*r);
-
-                // Add edges between all instructions in phi_live_set
-                for x in live_set.iter() {
-                    self.graph.nodes.insert(*x);
-                    for y in live_set.iter() {
-                        if x != y {
-                            self.graph.insert_edge(*l, *y);
-                        }
-                    }
-                }
             } else {
                 // Add instruction arguments to live set
                 live_set.extend(instr.get_assignment_args());
@@ -241,7 +226,7 @@ impl AllocationGraph {
         for (id, instr) in self.instr_map.iter() {
             if let IR::Cmp { .. } = instr {
                 self.graph.remove_node(*id);
-                self.instr_live_set.remove(id);
+                // self.instr_live_set.remove(&(id - 1));
                 // Remove from instr_live_set values
                 for (_, live_set) in self.instr_live_set.iter_mut() {
                     live_set.remove(id);
@@ -254,7 +239,7 @@ impl AllocationGraph {
         for (id, instr) in self.instr_map.iter() {
             if let IR::Const { .. } = instr {
                 self.graph.remove_node(*id);
-                self.instr_live_set.remove(id);
+                self.instr_live_set.remove(&(id - 1));
                 // Remove from instr_live_set values
                 for (_, live_set) in self.instr_live_set.iter_mut() {
                     live_set.remove(id);

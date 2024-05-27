@@ -1,40 +1,48 @@
-use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use crate::ir::{
-    basic_block::{get_block_branch_ref, get_block_fall_through_ref, BlockRef},
-    ir::IR,
-    program_context::ProgramContext,
+use crate::{
+    ir::{
+        basic_block::{get_block_branch_ref, get_block_fall_through_ref, BlockRef},
+        ir::IR,
+        program_context::ProgramContext,
+    },
+    register_allocation::allocator::Allocation,
 };
 
 const BASE_ASM: &str = include_str!("base.s");
 
 pub struct GenContext {
     instr_blocks: HashMap<usize, Vec<String>>,
-    register_assignments: HashMap<usize, usize>,
+    allocation: Allocation,
 
     block_map: HashMap<usize, usize>,
     constant_block: Option<BlockRef>,
 
     // Key is block where values are joined, value is from-assignment and to-assignment
     join_want_list: HashMap<usize, Vec<(usize, usize)>>,
+
+    stack_map: HashMap<usize, usize>,
 }
 
 impl GenContext {
-    pub fn new(register_assignments: BTreeMap<usize, usize>) -> GenContext {
+    pub fn new(allocation: Allocation) -> GenContext {
         GenContext {
             instr_blocks: HashMap::new(),
-            register_assignments: register_assignments.into_iter().collect(),
+            allocation,
             block_map: HashMap::new(),
             constant_block: None,
             join_want_list: HashMap::new(),
+            stack_map: HashMap::new(),
         }
     }
 
     pub fn gen(&mut self, program: &ProgramContext) -> String {
         // Update constant block
         self.constant_block = Some(program.main.first_block.clone());
+
+        // Determine stack positions for spilled values
+        self.build_stack_map();
+        let stack_size = (self.stack_map.len() + 1) * 16;
 
         // Iterate over all blocks, process Phis and create join-want-list
         self.process_phis(
@@ -48,9 +56,16 @@ impl GenContext {
             get_block_fall_through_ref(program.main.first_block.clone()).unwrap(),
         );
 
-        // Add branch to exit at last block
+        // Reserve space on stack
+        self.get_instr_block_mut(1)
+            .insert(0, format!("SUB sp, sp, #{stack_size} // reserve space"));
+
+        // Restore stack pointer and branch to exit at last block
         let last_block = self.instr_blocks.keys().max().unwrap();
-        self.get_instr_block_mut(*last_block).push("BL exit".into());
+        self.get_instr_block_mut(*last_block).extend(vec![
+            format!("ADD sp, sp, #{stack_size} // restore stack"),
+            "BL exit".into(),
+        ]);
 
         // Build assembly into string
         let mut generated_asm = String::new();
@@ -67,6 +82,23 @@ impl GenContext {
         let mut asm = BASE_ASM.to_string();
         asm = asm.replace("//BLOCKS", &generated_asm);
         asm
+    }
+
+    fn build_stack_map(&mut self) {
+        let vals_on_stack = self
+            .allocation
+            .spilled_values
+            .values()
+            .map(|v| v.keys())
+            .flatten()
+            .map(|v| *v)
+            .collect::<BTreeSet<usize>>();
+
+        let mut i = 0;
+        for &val in vals_on_stack.iter() {
+            self.stack_map.insert(val, i);
+            i += 8;
+        }
     }
 
     fn process_phis(&mut self, block: BlockRef, processed_blocks: &mut HashSet<usize>) {
@@ -115,7 +147,7 @@ impl GenContext {
     }
 
     fn get_reg(&self, id: usize) -> Option<usize> {
-        self.register_assignments.get(&id).copied()
+        self.allocation.assignments.get(&id).copied()
     }
 
     fn get_const(&self, id: &usize) -> Option<String> {
@@ -126,7 +158,8 @@ impl GenContext {
             .instructions
             .iter()
             .find(|(instr_id, _)| instr_id == id)
-            .map(|(_, v)| v).map(|val| format!("#{}", val.get_const_val().unwrap()))
+            .map(|(_, v)| v)
+            .map(|val| format!("#{}", val.get_const_val().unwrap()))
     }
 
     fn get_val(&self, id: &usize) -> String {
@@ -141,8 +174,61 @@ impl GenContext {
         )
     }
 
-    fn get_instr_repr(&self, ir: &IR, target: usize, block: BlockRef) -> Vec<String> {
-        let target_reg = self.get_reg(target);
+    fn get_store(&mut self, target: usize) -> Option<(usize, String)> {
+        if let Some(spilled) = self.allocation.spilled_values.get(&target) {
+            if let Some(target_val) = spilled.get(&target) {
+                let target_reg = self.get_reg(*target_val).unwrap();
+                let stack_pos = self.stack_map.get(&target).unwrap();
+                return Some((
+                    target_reg,
+                    format!("STR X{target_reg}, [sp, #{stack_pos}] // store {target} on stack"),
+                ));
+            }
+        }
+        return None;
+    }
+
+    fn get_val_in_reg(
+        &mut self,
+        instr_id: usize,
+        val: usize,
+        const_target_reg: Option<usize>,
+    ) -> (Vec<String>, String) {
+        if let Some(const_val) = self.get_const(&val) {
+            if let Some(target_reg) = const_target_reg {
+                return (
+                    vec![format!("MOV X{}, {}", target_reg, const_val)],
+                    format!("X{}", target_reg),
+                );
+            }
+            return (vec![], const_val);
+        }
+
+        // Not a constant, try to return value from reg, otherwise try to load
+        if let Some(reg) = self.get_reg(val) {
+            return (vec![], format!("X{}", reg));
+        } else if let Some(spilled) = self.allocation.spilled_values.get(&instr_id) {
+            if let Some(load_into_val) = spilled.get(&val) {
+                let load_into_reg = self.get_reg(*load_into_val).unwrap();
+                let stack_pos = self.stack_map.get(&val).unwrap();
+                return (
+                    vec![format!("LDR X{load_into_reg}, [sp, #{stack_pos}]")],
+                    format!("X{load_into_reg}"),
+                );
+            }
+        }
+        panic!(
+            "Unable to find a register for value {} at instr ID {}",
+            val, instr_id
+        );
+    }
+
+    fn get_instr_repr(&mut self, ir: &IR, target: usize, block: BlockRef) -> Vec<String> {
+        let target_store = self.get_store(target);
+        let mut target_reg = self.get_reg(target);
+        if let Some((reg, _)) = target_store {
+            target_reg = Some(reg);
+        }
         let mut res = Vec::new();
 
         let ensure_is_reg = |x: &usize, reg: usize| {
@@ -152,7 +238,10 @@ impl GenContext {
                     format!("X{}", reg),
                 )
             } else {
-                (vec![], self.get_val(x))
+                // Check if this value is spilled from another register and requires a load
+
+                (vec![], "X0".to_string())
+                //(vec![], self.get_val(x))
             }
         };
 
@@ -169,49 +258,70 @@ impl GenContext {
         }
         let target_reg = target_reg.unwrap_or(1000000); // TODO rearchitect this so we don't need to unwrap target_reg
 
+        let mut phi = false;
         res.extend(match ir {
             IR::Read => vec![format!("BL InputNum"), format!("MOV X{target_reg}, X17")],
-            IR::Write(x) => vec![
-                format!("MOV X17, {}", self.get_val(x)),
-                format!("BL OutputNum"),
-            ],
+            IR::Write(x) => {
+                let (mut instrs, x) = self.get_val_in_reg(target, *x, None);
+                instrs.extend(vec![format!("MOV X17, {}", x), format!("BL OutputNum")]);
+                instrs
+            }
             IR::WriteNL => vec![format!("BL OutputNewline")],
             IR::Add(x, y) => {
-                let (mut l, x) = ensure_is_reg(x, target_reg);
-                l.extend(vec![format!(
-                    "ADD X{target_reg}, {}, {}",
-                    x,
-                    self.get_val(y)
-                )]);
-                l
+                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, Some(target_reg));
+                let mut reg_y = reg_x.clone();
+                if x != y {
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, None);
+                    instrs.extend(y_instrs);
+                    reg_y = new_reg_y;
+                }
+                instrs.extend(vec![format!("ADD X{target_reg}, {}, {}", reg_x, reg_y)]);
+                instrs
             }
             IR::Sub(x, y) => {
-                let (mut l, x) = ensure_is_reg(x, target_reg);
-                l.extend(vec![format!(
-                    "SUB X{target_reg}, {}, {}",
-                    x,
-                    self.get_val(y)
-                )]);
-                l
+                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, Some(target_reg));
+                let mut reg_y = reg_x.clone();
+                if x != y {
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, None);
+                    instrs.extend(y_instrs);
+                    reg_y = new_reg_y;
+                }
+                instrs.extend(vec![format!("SUB X{target_reg}, {}, {}", reg_x, reg_y)]);
+                instrs
             }
             IR::Div(x, y) => {
-                let (mut l, x) = ensure_is_reg(x, target_reg);
-                let (r, y) = ensure_is_reg(y, 19);
-                l.extend(r);
-                l.extend(vec![format!("SDIV X{target_reg}, {}, {}", x, y,)]);
-                l
+                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, Some(target_reg));
+                let mut reg_y = reg_x.clone();
+                if x != y {
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, Some(19));
+                    instrs.extend(y_instrs);
+                    reg_y = new_reg_y;
+                }
+                instrs.extend(vec![format!("SDIV X{target_reg}, {}, {}", reg_x, reg_y)]);
+                instrs
             }
             IR::Mul(x, y) => {
-                let (mut l, x) = ensure_is_reg(x, target_reg);
-                let (r, y) = ensure_is_reg(y, 19);
-                l.extend(r);
-                l.extend(vec![format!("MUL X{target_reg}, {}, {}", x, y,)]);
-                l
+                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, Some(target_reg));
+                let mut reg_y = reg_x.clone();
+                if x != y {
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, Some(19));
+                    instrs.extend(y_instrs);
+                    reg_y = new_reg_y;
+                }
+                instrs.extend(vec![format!("MUL X{target_reg}, {}, {}", reg_x, reg_y)]);
+                instrs
             }
-            IR::Cmp(x, y) => vec![
-                // TODO we need some way to tell register allocator cmp doesn't need a target reg
-                format!("CMP {}, {}", self.get_val(x), self.get_val(y)),
-            ],
+            IR::Cmp(x, y) => {
+                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, None);
+                let mut reg_y = reg_x.clone();
+                if x != y {
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, None);
+                    instrs.extend(y_instrs);
+                    reg_y = new_reg_y;
+                }
+                instrs.extend(vec![format!("CMP {}, {}", reg_x, reg_y)]);
+                instrs
+            }
             IR::Bge(_, _) => vec![format!(
                 "BGE bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
@@ -252,12 +362,22 @@ impl GenContext {
                 "BGT bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
-            IR::Phi(_, _) => vec![], // TODO is this handled properly?
+            IR::Phi(_, _) => {
+                phi = true;
+                vec![]
+            } // TODO is this handled properly?
             IR::Empty => vec![],
             IR::End => panic!("Unexpected end IR"),
             IR::Const(_) => panic!("Unexpected constant IR"),
             // _ => panic!("Unimplemented instruction: {:?}", ir),
         });
+
+        if let Some((_, store_instr)) = target_store {
+            if !phi {
+                res.push(store_instr);
+            }
+        }
+
         res
     }
 
@@ -285,21 +405,44 @@ impl GenContext {
             .unwrap_or(instrs.len());
 
         // Add any necessary moves for Phi statements in next join-block
-        if let Some(block_join_list) = self.join_want_list.get(&block_id) {
+        let join_want_list = self.join_want_list.clone();
+        if let Some(block_join_list) = join_want_list.get(&block_id) {
             // Sort block_join_list by ascending order of from register
             for (from, to) in block_join_list.iter().rev() {
                 // Get register for from and to
-                let from_val = self.get_val(from);
+                let (load_instrs, from_val) = self.get_val_in_reg(*to, *from, None);
 
                 if self.get_reg(*to).is_some() {
-                    let to_val = self.get_val(to);
+                    for (i, e) in load_instrs.iter().enumerate() {
+                        instrs.insert(last_instr_index + i, e.to_owned());
+                    }
 
                     // If not in same register, add move
+                    let to_val = self.get_val(to);
                     if from_val != to_val {
+                        // instrs.insert(last_instr_index, load_instrs);
                         instrs.insert(
-                            last_instr_index,
+                            last_instr_index + load_instrs.len(),
                             format!("MOV {to_val}, {from_val} // Move val from {from} to {to}"),
                         );
+                    }
+                } else {
+                    // If target is on stack, emit store
+                    if let Some(spilled) = self.allocation.spilled_values.get(&to) {
+                        if let Some(target_val) = spilled.get(&to) {
+                            for (i, e) in load_instrs.iter().enumerate() {
+                                instrs.insert(last_instr_index + i, e.to_owned());
+                            }
+
+                            let target_reg = self.get_reg(*target_val).unwrap();
+                            let stack_pos = self.stack_map.get(&to).unwrap();
+                            instrs.insert(
+                                last_instr_index + load_instrs.len(),
+                                format!(
+                                    "STR X{target_reg}, [sp, #{stack_pos}] // store {to} on stack"
+                                ),
+                            );
+                        }
                     }
                 }
             }

@@ -2,11 +2,13 @@
 .align 4
 
 bb1:
+    SUB sp, sp, #16 // reserve space
     BL InputNum
     MOV X0, X17
     ADD X0, X0, #1
     MOV X17, X0
     BL OutputNum
+    ADD sp, sp, #16 // restore stack
     BL exit
 
 

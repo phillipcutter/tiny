@@ -2,33 +2,39 @@
 .align 4
 
 bb1:
+    SUB sp, sp, #48 // reserve space
     BL InputNum
-    MOV X1, X17
-    MOV X3, #0 // Move val from 1 to 4
-    MOV X0, X1 // Move val from 2 to 6
-    MOV X2, X1 // Move val from 2 to 3
+    MOV X0, X17
+    STR X0, [sp, #0] // store 2 on stack
+    MOV X0, #0 // Move val from 1 to 4
+    LDR X1, [sp, #0]
 bb2:
-    CMP X3, #10
+    CMP X0, #10
     BGE bb7
 bb3:
+    LDR X2, [sp, #8]
     ADD X2, X2, #1
-    ADD X1, X0, #1
-    MOV X3, X2 // Move val from 11 to 13
-    MOV X6, X1 // Move val from 12 to 14
+    ADD X3, X1, #1
+    MOV X4, X2 // Move val from 11 to 13
+    MOV X5, X3 // Move val from 12 to 14
+    MOV X6, X1 // Move val from 6 to 15
 bb4:
-    CMP X0, #10
+    CMP X6, #10
     BGE bb6
 bb5:
-    ADD X7, X0, #1
-    MOV X6, X2 // Move val from 11 to 14
-    MOV X0, X7 // Move val from 18 to 15
-    MOV X3, X7 // Move val from 18 to 13
+    ADD X7, X6, #1
+    MOV X4, X7 // Move val from 18 to 13
+    MOV X5, X2 // Move val from 11 to 14
+    MOV X6, X7 // Move val from 18 to 15
     B bb4
 bb6:
+    MOV X0, X4 // Move val from 13 to 4
+    MOV X1, X6 // Move val from 15 to 6
     B bb2
 bb7:
-    MOV X17, X3
+    MOV X17, X0
     BL OutputNum
+    ADD sp, sp, #48 // restore stack
     BL exit
 
 
