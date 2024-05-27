@@ -1,4 +1,4 @@
-// #![allow(unused)] // TODO remove this
+#![allow(unused)] // TODO remove this
 
 use std::process::Command;
 
@@ -73,7 +73,7 @@ pub fn main() {
 
     println!("Allocating registers...");
 
-    let mut allocator = Allocator::new(8);
+    let mut allocator = Allocator::new(7);
 
     let alloc_result = allocator.allocate(&ctx);
 

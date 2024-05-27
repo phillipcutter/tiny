@@ -2,6 +2,7 @@
 .align 4
 
 bb1:
+    SUB sp, sp, #16 // reserve space
     BL InputNum
     MOV X0, X17
     BL InputNum
@@ -12,78 +13,78 @@ bb1:
     CMP X1, #0
     BEQ bb3
 bb2:
-    SDIV X5, X0, X1
+    SDIV X0, X0, X1
     B bb4
 bb3:
 bb4:
-    MOV X6, #0 // Move val from 1 to 13
-    MOV X7, #0 // Move val from 1 to 14
+    MOV X0, #0 // Move val from 1 to 13
+    MOV X1, #0 // Move val from 1 to 14
 bb5:
-    CMP X6, #5
+    CMP X0, #5
     BGE bb10
 bb6:
-    ADD X8, X6, #1
-    CMP X8, #3
+    ADD X5, X0, #1
+    CMP X5, #3
     BGE bb8
 bb7:
-    ADD X9, X7, X8
-    MOV X11, X9 // Move val from 23 to 25
+    ADD X0, X1, X5
     B bb9
 bb8:
-    SUB X10, X7, X8
-    MOV X11, X10 // Move val from 24 to 25
+    SUB X0, X1, X5
 bb9:
-    MOV X6, X8 // Move val from 19 to 13
-    MOV X7, X11 // Move val from 25 to 14
+    MOV X0, X5 // Move val from 19 to 13
+    MOV X1, X0 // Move val from 25 to 14
     B bb5
 bb10:
-    MOV X12, X2 // Move val from 4 to 29
-    MOV X13, X3 // Move val from 5 to 30
-    MOV X14, X6 // Move val from 13 to 31
-    MOV X15, X7 // Move val from 14 to 32
+    MOV X5, X2 // Move val from 4 to 29
+    MOV X6, X3 // Move val from 5 to 30
+    MOV X1, X0 // Move val from 13 to 31
+    MOV X0, X1 // Move val from 14 to 32
 bb11:
-    CMP X12, #10
+    CMP X5, #10
     BGE bb22
 bb12:
-    ADD X16, X12, #1
-    CMP X13, #5
+    ADD X7, X5, #1
+    CMP X6, #5
     BLE bb17
 bb13:
-    MOV X17, X15 // Move val from 32 to 39
+    MOV X2, X0 // Move val from 32 to 39
 bb14:
-    CMP X17, #15
+    CMP X2, #15
     BGE bb16
 bb15:
-    ADD X0, X17, #1
-    MOV X17, X0 // Move val from 43 to 39
+    ADD X0, X2, #1
+    MOV X2, X0 // Move val from 43 to 39
     B bb14
 bb16:
-    MOV X0, #0 // Move val from 1 to 55
-    MOV X1, X14 // Move val from 31 to 56
-    MOV X15, X17 // Move val from 39 to 57
+    MOV X8, #0 // Move val from 1 to 55
+    MOV X9, X1 // Move val from 31 to 56
+    MOV X10, X2 // Move val from 39 to 57
     B bb21
 bb17:
-    ADD X18, X13, #1
-    MOV X19, X14 // Move val from 31 to 47
+    ADD X5, X6, #1
+    MOV X6, X1 // Move val from 31 to 47
 bb18:
-    CMP X19, #20
+    CMP X6, #20
     BGE bb20
 bb19:
-    ADD X0, X19, #2
-    MOV X19, X0 // Move val from 52 to 47
+    ADD X1, X6, #2
+    MOV X6, X1 // Move val from 52 to 47
     B bb18
 bb20:
-    MOV X0, X18 // Move val from 46 to 55
-    MOV X1, X19 // Move val from 47 to 56
+    MOV X8, X5 // Move val from 46 to 55
+    MOV X9, X6 // Move val from 47 to 56
+    MOV X10, X0 // Move val from 32 to 57
 bb21:
-    MOV X12, X16 // Move val from 36 to 29
-    MOV X13, X0 // Move val from 55 to 30
-    MOV X14, X1 // Move val from 56 to 31
+    MOV X5, X7 // Move val from 36 to 29
+    MOV X6, X8 // Move val from 55 to 30
+    MOV X1, X9 // Move val from 56 to 31
+    MOV X0, X10 // Move val from 57 to 32
     B bb11
 bb22:
-    MOV X17, X12
+    MOV X17, X5
     BL OutputNum
-    MOV X17, X13
+    MOV X17, X6
     BL OutputNum
     MOV X17, X4
     BL OutputNum
@@ -91,6 +92,7 @@ bb22:
     BL OutputNum
     MOV X17, X4
     BL OutputNum
+    ADD sp, sp, #16 // restore stack
     BL exit
 
 

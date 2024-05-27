@@ -2,80 +2,55 @@
 .align 4
 
 bb1:
-    SUB sp, sp, #96 // reserve space
+    SUB sp, sp, #16 // reserve space
     BL InputNum
-    MOV X6, X17
-    STR X6, [sp, #0] // store 2 on stack
-    LDR X6, [sp, #0]
-    STR X6, [sp, #8] // store 3 on stack
-    STR X6, [sp, #16] // store 4 on stack
-    LDR X6, [sp, #0]
-    STR X0, [sp, #24] // store 6 on stack
+    MOV X0, X17
+    BL InputNum
+    MOV X1, X17
+    MOV X2, X0 // Move val from 2 to 4
 bb2:
-    LDR X6, [sp, #16]
-    CMP X6, #10
+    CMP X2, #10
     BGE bb13
 bb3:
-    LDR X0, [sp, #16]
-    ADD X0, X0, #1
-    STR X0, [sp, #32] // store 11 on stack
-    LDR X0, [sp, #24]
-    ADD X0, X0, #1
-    MOV X1, X0 // Move val from 12 to 13
-    LDR X2, [sp, #24]
+    ADD X3, X2, #1
+    CMP X1, #5
+    BLE bb8
 bb4:
-    CMP X2, #11
-    BGE bb12
+    MOV X0, #0 // Move val from 1 to 14
 bb5:
-    LDR X6, [sp, #32]
-    CMP X6, #5
-    BGE bb10
+    CMP X0, #15
+    BGE bb7
 bb6:
-    LDR X3, [sp, #8]
-    ADD X3, X3, #1
-    ADD X4, X2, #1
-    MOV X17, X4
-    BL OutputNum
-    LDR X6, [sp, #32]
-    MOV X17, X6
-    BL OutputNum
-    CMP X3, #5
-    BNE bb8
+    ADD X0, X0, #1
+    B bb5
 bb7:
-    MOV X17, X4
-    BL OutputNum
-    B bb9
+    MOV X4, #0 // Move val from 1 to 30
+    MOV X2, #0 // Move val from 1 to 32
+    B bb12
 bb8:
-    MOV X17, X4
-    BL OutputNum
-    LDR X6, [sp, #32]
-    MOV X17, X6
-    BL OutputNum
+    ADD X1, X1, #1
+    MOV X2, #0 // Move val from 1 to 22
 bb9:
-    MOV X6, X3 // Move val from 21 to 33
-    MOV X7, X4 // Move val from 22 to 34
-    B bb11
+    CMP X2, #20
+    BGE bb11
 bb10:
-    ADD X5, X2, #1
-    MOV X6, X1 // Move val from 13 to 33
-    MOV X7, X5 // Move val from 32 to 34
+    MOV X19, #2
+    MUL X0, X2, X19
+    MOV X2, X0 // Move val from 27 to 22
+    B bb9
 bb11:
-    MOV X1, X6 // Move val from 33 to 13
-    MOV X2, X7 // Move val from 34 to 14
-    B bb4
+    MOV X4, X1 // Move val from 21 to 30
+    MOV X0, #0 // Move val from 1 to 31
 bb12:
-    LDR X6, [sp, #8]
-    ADD X6, X6, #1
-    STR X6, [sp, #8] // store 3 on stack
-    LDR X6, [sp, #32]
-    STR X6, [sp, #16] // store 4 on stack
-    STR X0, [sp, #24] // store 6 on stack
+    MOV X2, X3 // Move val from 10 to 4
+    MOV X1, X4 // Move val from 30 to 5
     B bb2
 bb13:
-    LDR X0, [sp, #16]
-    MOV X17, X0
+    MOV X17, X2
     BL OutputNum
-    ADD sp, sp, #96 // restore stack
+    MOV X17, X1
+    BL OutputNum
+    ADD sp, sp, #16 // restore stack
     BL exit
 
 

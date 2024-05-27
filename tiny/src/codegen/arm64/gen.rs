@@ -212,7 +212,9 @@ impl GenContext {
                 let load_into_reg = self.get_reg(*load_into_val).unwrap();
                 let stack_pos = self.stack_map.get(&val).unwrap();
                 return (
-                    vec![format!("LDR X{load_into_reg}, [sp, #{stack_pos}]")],
+                    vec![format!(
+                        "LDR X{load_into_reg}, [sp, #{stack_pos}] // load {val} from stack"
+                    )],
                     format!("X{load_into_reg}"),
                 );
             }
@@ -409,10 +411,9 @@ impl GenContext {
         if let Some(block_join_list) = join_want_list.get(&block_id) {
             // Sort block_join_list by ascending order of from register
             for (from, to) in block_join_list.iter().rev() {
-                // Get register for from and to
-                let (load_instrs, from_val) = self.get_val_in_reg(*to, *from, None);
-
                 if self.get_reg(*to).is_some() {
+                    let (load_instrs, from_val) = self.get_val_in_reg(*to, *from, None);
+
                     for (i, e) in load_instrs.iter().enumerate() {
                         instrs.insert(last_instr_index + i, e.to_owned());
                     }
@@ -430,17 +431,19 @@ impl GenContext {
                     // If target is on stack, emit store
                     if let Some(spilled) = self.allocation.spilled_values.get(&to) {
                         if let Some(target_val) = spilled.get(&to) {
+                            let target_reg = self.get_reg(*target_val).unwrap();
+
+                            let (load_instrs, from_val) =
+                                self.get_val_in_reg(*to, *from, Some(target_reg));
+
                             for (i, e) in load_instrs.iter().enumerate() {
                                 instrs.insert(last_instr_index + i, e.to_owned());
                             }
 
-                            let target_reg = self.get_reg(*target_val).unwrap();
                             let stack_pos = self.stack_map.get(&to).unwrap();
                             instrs.insert(
                                 last_instr_index + load_instrs.len(),
-                                format!(
-                                    "STR X{target_reg}, [sp, #{stack_pos}] // store {to} on stack"
-                                ),
+                                format!("STR {from_val}, [sp, #{stack_pos}] // load into {to}"),
                             );
                         }
                     }

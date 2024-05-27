@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="ChatHistory">
+    <accountData>
+      <list>
+        <AccountData>
+          <accountId value="VXNlcjozNTEwMjI=" />
+          <chats>
+            <list>
+              <chat>
+                <accountId value="VXNlcjozNTEwMjI=" />
+                <internalId value="eedd6a46-d654-471b-bd79-952b93eb2d93" />
+              </chat>
+            </list>
+          </chats>
+        </AccountData>
+      </list>
+    </accountData>
     <chats>
       <list>
         <chat>

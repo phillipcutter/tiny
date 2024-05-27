@@ -1,7 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-
-
 #[derive(Debug, Clone)]
 pub struct Graph {
     pub nodes: BTreeSet<usize>,
@@ -23,14 +21,11 @@ impl Graph {
     }
 
     pub fn insert_edge(&mut self, node: usize, neighbor: usize) {
-        self.edges
-            .entry(node)
-            .or_default()
-            .insert(neighbor);
-        self.edges
-            .entry(neighbor)
-            .or_default()
-            .insert(node);
+        if node == neighbor {
+            return;
+        }
+        self.edges.entry(node).or_default().insert(neighbor);
+        self.edges.entry(neighbor).or_default().insert(node);
     }
 
     pub fn is_safe(&self, node: usize, color: usize, assignments: &BTreeMap<usize, usize>) -> bool {
