@@ -1,6 +1,0 @@
-digraph G {
-	bb0 [shape=record, label="<b>BB0| {1: const #0}"];
-	bb1 [shape=record, label="<b>BB1| {2: read|3: read|4: read|5: add (3) (3)|6: write (2)|7: write (3)|8: write (4)|9: write (5)}"];
-	bb0:s -> bb1:n ;
-
-}

@@ -173,8 +173,9 @@ main_tests! {
     test_simple_loop2 simple_loop2: ("2", "2\n2\n2\n2\n2\n2\n2\n2\n2\n2\n10\n"),
     test_simple_loop_if simple_loop_if: ("3", "2\n-7\n"),
     test_big big: ("2\n3", "10\n4\n6\n-1\n6\n"),
-    test_nested_while nested_while: ("3\n2\n", "2\n4\n"),
-    test_loop2 loop2: ("3\n2\n", "9\n"),
+    test_nested_while nested_while: ("3\n2", "2\n4\n"),
+    test_many_if_in_loop many_if_in_loop: ("3\n2", "9\n"),
+    test_spilling spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5\n"),
 }
 
 msof_tests! {

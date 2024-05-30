@@ -58,10 +58,10 @@ pub fn main() {
     // Write to file
     use std::fs::File;
     use std::io::Write;
-    let mut graph_file = File::create("./test/graph.dot").unwrap();
+    let mut graph_file = File::create("./out/graph.dot").unwrap();
     graph_file.write_all(res.as_bytes()).unwrap();
 
-    let graph_filename = format!("./test/graph/{}.dot", filename);
+    let graph_filename = format!("./out/graph/{}.dot", filename);
     let path = std::path::Path::new(&graph_filename);
     let prefix = path.parent().unwrap();
     std::fs::create_dir_all(prefix).unwrap();
@@ -100,7 +100,7 @@ pub fn main() {
     // println!("{}", res);
 
     // Write to file
-    let asm_filename = format!("./test/asm/{}.s", filename);
+    let asm_filename = format!("./out/asm/{}.s", filename);
     let path = std::path::Path::new(&asm_filename);
     let prefix = path.parent().unwrap();
     std::fs::create_dir_all(prefix).unwrap();
@@ -109,7 +109,7 @@ pub fn main() {
     asm_output.write_all(res.as_bytes()).unwrap();
 
     // Also write to test/out.s
-    let mut asm_output = File::create("./test/out.s").unwrap();
+    let mut asm_output = File::create("./out/out.s").unwrap();
     asm_output.write_all(res.as_bytes()).unwrap();
 
     // Cd into test and run `make` to compile the asm
@@ -118,7 +118,7 @@ pub fn main() {
     println!("\nCompiling asm...");
 
     let res = Command::new("make")
-        .current_dir("./test")
+        .current_dir("./out")
         .stdin(std::process::Stdio::inherit())
         .stdout(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit())
@@ -134,7 +134,7 @@ pub fn main() {
     println!("\nRunning compiled binary...");
 
     // Run the compiled binary, stream stdout/stdin/stderr to parent process
-    let output = Command::new("./test/out")
+    let output = Command::new("./out/out")
         .stdin(std::process::Stdio::inherit())
         .stdout(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit())
