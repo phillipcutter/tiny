@@ -24,6 +24,7 @@ InputNum:
     STP X14, X15, [SP, #-16]!
     STR X16, [SP, #-16]!
 
+    // Call scanf
     ADRP    X0, input_format@PAGE
     ADD X0, X0, input_format@PAGEOFF
     ADRP    X11, num@PAGE
@@ -32,7 +33,7 @@ InputNum:
     BL _scanf
     ADD SP, SP, #16
 
-    // READ NUMBER FROM DATA AND MOVE TO STACK FOR PRINTING
+    // Load the number from the stack
     ADRP    X10, num@PAGE
     ADD X10, X10, num@PAGEOFF
     LDR X17, [X10]
@@ -65,7 +66,7 @@ OutputNum:
     STP X14, X15, [SP, #-16]!
     STR X16, [SP, #-16]!
 
-    // LOAD THE PRINTF FORMATTED MESSAGE
+    // Load number into stack and call printf
     STR X17, [SP, #-16]!
     ADRP    X0, output_format@PAGE
     ADD X0, X0, output_format@PAGEOFF
