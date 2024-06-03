@@ -1,6 +1,8 @@
 use super::node::Expression;
+use super::node::FunctionDeclaration;
 use super::node::MainFunc;
 use super::node::Relation;
+use super::node::ReturnType;
 use super::node::Term;
 use super::node::VarDeclaration;
 use super::token::ExpressionToken;
@@ -84,27 +86,79 @@ impl Parser {
         panic!("{}\n{}\n{}\n{}\n", prev, current, annotation, next);
     }
 
+    fn parse_var_declarations(&mut self) -> Vec<VarDeclaration> {
+        let mut vars: Vec<VarDeclaration> = vec![];
+        if self.tokenizer.preview_next() == Token::Var {
+            self.expect_next_token(Token::Var);
+
+            let identifier = self.tokenizer.get_identifier();
+            vars.push(VarDeclaration { name: identifier });
+
+            let mut t = self.tokenizer.get_next().unwrap();
+            while matches!(t, Token::Comma) {
+                let identifier = self.tokenizer.get_identifier();
+                vars.push(VarDeclaration { name: identifier });
+
+                t = self.tokenizer.get_next().unwrap();
+            }
+            self.expect_token_eq(t, Token::Semicolon);
+        }
+        vars
+    }
+
     pub fn computation(&mut self) -> MainFunc {
         self.expect_next_token(Token::Main);
 
         // Variable declarations
-        let mut vars: Vec<VarDeclaration> = vec![];
-        self.expect_next_token(Token::Var);
-
-        let identifier = self.tokenizer.get_identifier();
-        vars.push(VarDeclaration { name: identifier });
-
-        let mut t = self.tokenizer.get_next().unwrap();
-        while matches!(t, Token::Comma) {
-            let identifier = self.tokenizer.get_identifier();
-            vars.push(VarDeclaration { name: identifier });
-
-            t = self.tokenizer.get_next().unwrap();
-        }
-        self.expect_token_eq(t, Token::Semicolon);
+        let vars = self.parse_var_declarations();
 
         // User-defined function declarations
-        // TODO later
+        let mut functions: Vec<FunctionDeclaration> = vec![];
+        while self.tokenizer.preview_next() != Token::LCurly {
+            // If next token is void, type is void
+            let return_type = match self.tokenizer.preview_next() {
+                Token::Void => {
+                    self.tokenizer.get_next().unwrap(); // Consume
+                    ReturnType::Void
+                }
+                _ => ReturnType::Integer,
+            };
+
+            self.expect_next_token(Token::Function);
+
+            let function_identifier = self.tokenizer.get_identifier();
+
+            self.expect_next_token(Token::LParen);
+
+            let mut args: Vec<VarDeclaration> = vec![];
+            while self.tokenizer.preview_next() != Token::RParen {
+                if !args.is_empty() {
+                    self.expect_next_token(Token::Comma);
+                }
+                args.push(VarDeclaration {
+                    name: self.tokenizer.get_identifier(),
+                });
+            }
+            self.expect_next_token(Token::RParen);
+            self.expect_next_token(Token::Semicolon);
+
+            // Parse variables
+            let func_vars = self.parse_var_declarations();
+
+            // Parse body
+            self.expect_next_token(Token::LCurly);
+            let body_statements = self.statement_list(&[Token::RCurly]);
+            self.expect_next_token(Token::RCurly);
+            self.expect_next_token(Token::Semicolon);
+
+            functions.push(FunctionDeclaration {
+                name: function_identifier,
+                return_type,
+                args,
+                variables: func_vars,
+                statements: body_statements,
+            });
+        }
 
         // Main function declaration
         self.expect_next_token(Token::LCurly);
@@ -113,6 +167,7 @@ impl Parser {
 
         MainFunc {
             global_vars: vars,
+            functions,
             statements,
         }
     }
@@ -172,7 +227,14 @@ impl Parser {
                 Token::Return => {
                     self.tokenizer.get_next().unwrap(); // Consume
 
-                    statements.push(Statement::ReturnStatement(self.expression()))
+                    if matches!(
+                        self.tokenizer.preview_next(),
+                        Token::Semicolon | Token::RParen | Token::Fi | Token::Do
+                    ) {
+                        statements.push(Statement::ReturnStatement(None));
+                    } else {
+                        statements.push(Statement::ReturnStatement(Some(self.expression())));
+                    }
                 }
                 _ => self.error(&format!("Unexpcted token {:?}", t)),
             }

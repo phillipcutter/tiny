@@ -19,6 +19,7 @@ use super::{
 pub struct IrBuilder {
     manager: BlockManager,
     ident_to_var: HashMap<usize, String>,
+    functions: HashSet<usize>,
 }
 
 impl IrBuilder {
@@ -29,6 +30,7 @@ impl IrBuilder {
                 Some(map) => map.iter().map(|(k, v)| (*v, k.clone())).collect(),
                 None => HashMap::new(),
             },
+            functions: HashSet::new(),
         }
     }
 
@@ -80,7 +82,25 @@ impl IrBuilder {
                     block.add_instruction(IR::Write(arg_res))
                 }
                 OUTPUT_NEWLINE => block.add_instruction(IR::WriteNL),
-                _ => panic!("Unknown identifier {:?}", ident),
+                _ => {
+                    // Lookup from function table
+                    if !self.functions.contains(ident) {
+                        panic!(
+                            "Function {} ({}) not found",
+                            ident,
+                            self.get_var_name(*ident)
+                        );
+                    }
+
+                    // Set parameter for each arguments
+                    for (i, arg) in arg_exprs.iter().enumerate() {
+                        let arg_res = self.expression(block, arg);
+
+                        block.add_instruction(IR::SetParam(i, arg_res));
+                    }
+
+                    block.add_instruction(IR::Jsr(*ident))
+                }
             },
             Expression::Term(ident) => match ident {
                 Term::Number(num) => self.manager.add_constant(*num),
@@ -100,30 +120,32 @@ impl IrBuilder {
         }
     }
 
-    pub fn build_program_context(&mut self, main: MainFunc) -> ProgramContext {
-        // // Add constant #0
-        let const_zero = self.manager.add_constant(0);
-        //
-        // // Populate assignment table from MainFunc var declarations
-        // for var in main.global_vars.iter() {
-        //     self.manager
-        //         .first_block
-        //         .borrow_mut()
-        //         .add_assignment(var.name, const_zero);
-        // }
+    fn build_manager_for_stmts(&mut self, stmts: &[Statement]) -> BlockManager {
+        let block = self.manager.first_block.clone();
+        let first_block = block.borrow_mut().add_block_fall_through(block.clone());
 
-        let block = self
-            .manager
-            .first_block
-            .borrow_mut()
-            .add_block_fall_through(self.manager.first_block.clone());
-
-        self.add_stmts_to_block(block, &main.statements);
+        self.add_stmts_to_block(first_block, stmts);
 
         let new_manager = BlockManager::new(self.manager.instr_manager.borrow().is_cse_enabled());
 
+        mem::replace(&mut self.manager, new_manager)
+    }
+
+    pub fn build_program_context(&mut self, main: MainFunc) -> ProgramContext {
+        // Add constant #0
+        self.manager.add_constant(0);
+
+        self.functions = main.functions.iter().map(|f| f.name).into_iter().collect();
+
+        let mut func_block_managers = vec![];
+        for func in main.functions.iter() {
+            let manager = self.build_manager_for_stmts(&func.statements);
+            func_block_managers.push((func.name, manager));
+        }
+
         ProgramContext {
-            main: mem::replace(&mut self.manager, new_manager),
+            main: self.build_manager_for_stmts(&main.statements),
+            functions: func_block_managers,
         }
     }
 
@@ -143,6 +165,14 @@ impl IrBuilder {
                 }
                 Statement::StatementExpr(expr) => {
                     self.expression(&mut block.borrow_mut(), expr);
+                }
+                Statement::ReturnStatement(expr) => {
+                    // Output expression
+                    let expr_result = match expr {
+                        Some(expr) => Some(self.expression(&mut block.borrow_mut(), expr)),
+                        None => None,
+                    };
+                    block.borrow_mut().add_instruction(IR::Ret(expr_result));
                 }
                 Statement::IfStatement(rel, then_stmts, else_stmts) => {
                     // // Create next block, which will be passed to branch and fall_through

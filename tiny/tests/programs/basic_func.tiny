@@ -1,0 +1,15 @@
+main
+var a;
+
+void function getNum();
+var b;
+{
+    let b <- call InputNum();
+    let b <- b + 1;
+    return b;
+};
+
+{
+    let a <- call getNum();
+    call OutputNum(a);
+}.

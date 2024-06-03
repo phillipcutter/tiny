@@ -63,11 +63,13 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     let allocation = allocator.allocate(&ctx);
 
     // If max register is > 16, panic
-    if allocation.assignments.values().copied().max().unwrap() > REGISTERS {
-        panic!(
-            "Register allocation failed, max register > {REGISTERS}, max: {:?}",
-            allocation.assignments.values().copied().max().unwrap()
-        );
+    for alloc in allocation.iter() {
+        if alloc.assignments.values().copied().max().unwrap() > REGISTERS {
+            panic!(
+                "Register allocation failed, max register > {REGISTERS}, max: {:?}",
+                alloc.assignments.values().copied().max().unwrap()
+            );
+        }
     }
 
     let mut gen = GenContext::new(allocation);
@@ -176,6 +178,7 @@ main_tests! {
     test_nested_while nested_while: ("3\n2", "2\n4\n"),
     test_many_if_in_loop many_if_in_loop: ("3\n2", "9\n"),
     test_spilling spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5\n"),
+    test_basic_func basic_func: ("2", "3\n"),
 }
 
 msof_tests! {

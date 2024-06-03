@@ -6,6 +6,21 @@ pub struct VarDeclaration {
     pub name: usize,
 }
 
+#[derive(Debug, Clone)]
+pub struct FunctionDeclaration {
+    pub variables: Vec<VarDeclaration>,
+    pub return_type: ReturnType,
+    pub name: usize,
+    pub args: Vec<VarDeclaration>,
+    pub statements: Vec<Statement>,
+}
+
+#[derive(Debug, Clone)]
+pub enum ReturnType {
+    Void,
+    Integer,
+}
+
 type Identifier = usize;
 pub type Integer = i32;
 
@@ -35,12 +50,13 @@ pub enum Statement {
     StatementExpr(Expression),
     IfStatement(Relation, Vec<Statement>, Vec<Statement>),
     WhileStatement(Relation, Vec<Statement>),
-    ReturnStatement(Expression),
+    ReturnStatement(Option<Expression>),
 }
 
 #[derive(Debug, Clone)]
 pub struct MainFunc {
     // List of global vars
     pub global_vars: Vec<VarDeclaration>,
+    pub functions: Vec<FunctionDeclaration>,
     pub statements: Vec<Statement>,
 }

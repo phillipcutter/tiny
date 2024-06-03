@@ -23,6 +23,10 @@ pub enum IR {
     Bgt(usize, usize),
 
     // User-defined functions
+    Jsr(usize),
+    Ret(Option<usize>),
+    GetParam(usize),
+    SetParam(usize, usize),
 
     // Built-ins
     Read,
@@ -45,7 +49,10 @@ impl IR {
     }
 
     pub fn is_io(&self) -> bool {
-        matches!(self, IR::Read | IR::Write(_) | IR::WriteNL)
+        matches!(
+            self,
+            IR::Read | IR::Write(_) | IR::WriteNL | IR::Ret(_) | IR::Jsr(_)
+        )
     }
 
     pub fn is_empty(&self) -> bool {
@@ -67,6 +74,11 @@ impl IR {
             IR::Bge(x, y) => vec![*x],
             IR::Bgt(x, y) => vec![*x],
             IR::Write(x) => vec![*x],
+            IR::Ret(x) => match x {
+                Some(x) => vec![*x],
+                None => vec![],
+            },
+            IR::SetParam(_, x) => vec![*x],
             _ => vec![],
         }
     }
@@ -99,6 +111,11 @@ impl IR {
             IR::Bge(ref x, _) => Some(x),
             IR::Bgt(ref x, _) => Some(x),
             IR::Write(ref x) => Some(x),
+            IR::Ret(ref x) => match x {
+                Some(ref x) => Some(x),
+                None => None,
+            },
+            IR::SetParam(_, ref x) => Some(x),
             _ => None,
         }
     }
@@ -118,6 +135,11 @@ impl IR {
             IR::Bge(ref mut x, _) => Some(x),
             IR::Bgt(ref mut x, _) => Some(x),
             IR::Write(ref mut x) => Some(x),
+            IR::Ret(ref mut x) => match x {
+                Some(ref mut x) => Some(x),
+                None => None,
+            },
+            IR::SetParam(_, ref mut x) => Some(x),
             _ => None,
         }
     }
@@ -184,6 +206,16 @@ impl fmt::Display for IR {
             IR::Blt(x, target) => write!(f, "blt ({}) ({})", x, target),
             IR::Bge(x, target) => write!(f, "bge ({}) ({})", x, target),
             IR::Bgt(x, target) => write!(f, "bgt ({}) ({})", x, target),
+
+            // User-defined instructions
+            IR::Jsr(target) => write!(f, "jsr ({})", target),
+            IR::Ret(val) => match val {
+                Some(x) => write!(f, "ret ({})", x),
+                None => write!(f, "ret"),
+            },
+            IR::SetParam(idx, val) => write!(f, "setpar{} ({})", idx + 1, val),
+            IR::GetParam(idx) => write!(f, "getpar{}", idx + 1),
+
             IR::Read => write!(f, "read"),
             IR::Write(x) => write!(f, "write ({})", x),
             IR::WriteNL => write!(f, "writeNL"),

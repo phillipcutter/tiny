@@ -1,6 +1,0 @@
-main
-var a; {
-    let a <- call InputNum();
-    let a <- a + 1;
-    call OutputNum(a);
-}.

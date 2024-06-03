@@ -189,7 +189,7 @@ impl Tokenizer {
                         }
                     } else if c == 'o' {
                         if self.match_str("id") {
-                            Ok(Token::Var)
+                            Ok(Token::Void)
                         } else {
                             Ok(self.match_remaining_to_identifier("vo".into()))
                         }

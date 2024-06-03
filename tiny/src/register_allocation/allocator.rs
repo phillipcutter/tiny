@@ -1,6 +1,9 @@
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashSet},
+    iter,
+};
 
-use crate::ir::program_context::ProgramContext;
+use crate::ir::{basic_block::BlockRef, program_context::ProgramContext};
 
 use super::allocation_graph::AllocationGraph;
 
@@ -17,6 +20,45 @@ pub struct Allocation {
     pub spilled_values: BTreeMap<usize, BTreeMap<usize, usize>>,
 }
 
+#[derive(Debug)]
+pub struct AllocationGroup {
+    pub main: Allocation,
+    pub functions: BTreeMap<usize, Allocation>,
+}
+
+// Implement iter for AllocationGroup to iterate over main and functions Allocation
+pub struct AllocationIter<'a> {
+    main: Option<&'a Allocation>,
+    functions_iter: iter::Peekable<std::collections::btree_map::Values<'a, usize, Allocation>>,
+}
+
+impl<'a> AllocationIter<'a> {
+    fn new(allocation_group: &'a AllocationGroup) -> Self {
+        AllocationIter {
+            main: Some(&allocation_group.main),
+            functions_iter: allocation_group.functions.values().peekable(),
+        }
+    }
+}
+
+impl<'a> Iterator for AllocationIter<'a> {
+    type Item = &'a Allocation;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some(main) = self.main.take() {
+            Some(main)
+        } else {
+            self.functions_iter.next()
+        }
+    }
+}
+
+impl AllocationGroup {
+    pub fn iter(&self) -> AllocationIter {
+        AllocationIter::new(self)
+    }
+}
+
 impl Allocator {
     pub fn new(register_count: usize) -> Self {
         Allocator {
@@ -25,12 +67,24 @@ impl Allocator {
         }
     }
 
-    pub fn allocate(&mut self, ctx: &ProgramContext) -> Allocation {
-        // Traverse to bottom (block with largest block_id)
-        let first = ctx.main.first_block.clone();
+    pub fn allocate(&mut self, ctx: &ProgramContext) -> AllocationGroup {
+        let mut functions = BTreeMap::new();
+        for (name, func) in &ctx.functions {
+            functions.insert(
+                *name,
+                self.get_allocation_for_block(func.first_block.clone()),
+            );
+        }
 
+        // Allocate main function
+        let main = self.get_allocation_for_block(ctx.main.first_block.clone());
+
+        AllocationGroup { main, functions }
+    }
+
+    fn get_allocation_for_block(&mut self, block: BlockRef) -> Allocation {
         // Build interference graph from bottom, upwards, building down as needed too
-        self.allocation_graph.build_from(first);
+        self.allocation_graph.build_from(block);
 
         self.allocation_graph.remove_cmps();
         self.allocation_graph.remove_consts();
@@ -47,7 +101,7 @@ impl Allocator {
             .values()
             .map(|v| v.len())
             .max()
-            .unwrap()
+            .unwrap_or(0)
             > self.register_count
         {
             self.spill_value(&mut spilled);
@@ -62,6 +116,8 @@ impl Allocator {
             );
         }
 
+        self.allocation_graph = AllocationGraph::new();
+
         Allocation {
             assignments,
             spilled_values: spilled,
@@ -70,6 +126,7 @@ impl Allocator {
 
     fn color_graph(&mut self, assignments: &mut BTreeMap<usize, usize>) -> bool {
         let graph = self.allocation_graph.graph.clone();
+        dbg!(&graph);
 
         // If assignments == number of edges, we've assigned all values
         if assignments.len() == graph.nodes.len() {

@@ -1,4 +1,7 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    iter,
+};
 
 use crate::{
     ir::{
@@ -6,14 +9,42 @@ use crate::{
         ir::IR,
         program_context::ProgramContext,
     },
-    register_allocation::allocator::Allocation,
+    register_allocation::allocator::{Allocation, AllocationGroup},
 };
 
 const BASE_ASM: &str = include_str!("base.s");
 
+const SAVE_REGISTERS_ASM: &str = "\
+    // Save frame pointer, link register, and X0-X16
+    STP X29, X30, [SP, #-16]!
+    STP X0, X1, [SP, #-16]!
+    STP X2, X3, [SP, #-16]!
+    STP X4, X5, [SP, #-16]!
+    STP X6, X7, [SP, #-16]!
+    STP X8, X9, [SP, #-16]!
+    STP X10, X11, [SP, #-16]!
+    STP X12, X13, [SP, #-16]!
+    STP X14, X15, [SP, #-16]!
+    STR X16, [SP, #-16]!
+    ";
+
+const RESTORE_REGISTERS_ASM: &str = "\
+\n    // Restore X0-X16, link register, and frame pointer
+    LDR X16, [SP], #16
+    LDP X14, X15, [SP], #16
+    LDP X12, X13, [SP], #16
+    LDP X10, X11, [SP], #16
+    LDP X8, X9, [SP], #16
+    LDP X6, X7, [SP], #16
+    LDP X4, X5, [SP], #16
+    LDP X2, X3, [SP], #16
+    LDP X0, X1, [SP], #16
+    LDP X29, X30, [SP], #16
+    ";
+
 pub struct GenContext {
     instr_blocks: HashMap<usize, Vec<String>>,
-    allocation: Allocation,
+    allocation: AllocationGroup,
 
     block_map: HashMap<usize, usize>,
     constant_block: Option<BlockRef>,
@@ -25,7 +56,7 @@ pub struct GenContext {
 }
 
 impl GenContext {
-    pub fn new(allocation: Allocation) -> GenContext {
+    pub fn new(allocation: AllocationGroup) -> GenContext {
         GenContext {
             instr_blocks: HashMap::new(),
             allocation,
@@ -37,13 +68,51 @@ impl GenContext {
     }
 
     pub fn gen(&mut self, program: &ProgramContext) -> String {
-        // Update constant block
-        self.constant_block = Some(program.main.first_block.clone());
-
         // Determine stack positions for spilled values
         self.build_stack_map();
         let mut stack_size = self.stack_map.len() * 8;
         stack_size += stack_size % 16; // Ensure stack_size is 16-byte aligned
+
+        // Prepare generated assembly
+        let mut generated_asm = String::new();
+
+        // Handle user-defined functions
+        for (name, function) in program.functions.iter() {
+            // Update constant block
+            self.constant_block = Some(function.first_block.clone());
+
+            // Iterate over all blocks, process Phis and create join-want-list
+            self.process_phis(
+                get_block_fall_through_ref(function.first_block.clone()).unwrap(),
+                &mut HashSet::new(),
+            );
+
+            // Insert instructions starting at first basic block (0th is reserved for constants)
+            self.insert_instrs(
+                Some(*name),
+                1,
+                get_block_fall_through_ref(function.first_block.clone()).unwrap(),
+            );
+
+            // Insert save registers
+            self.get_instr_block_mut(1)
+                .insert(0, SAVE_REGISTERS_ASM.to_string());
+
+            let mut instr_blocks = Vec::from_iter(self.instr_blocks.iter());
+            instr_blocks.sort();
+            for (id, instrs) in instr_blocks {
+                generated_asm.push_str(&format!("func{name}_bb{}:\n", *id));
+                for instr in instrs {
+                    generated_asm.push_str(&format!("    {}\n", instr));
+                }
+            }
+
+            self.join_want_list.clear();
+            self.block_map.clear();
+            self.instr_blocks.clear();
+        }
+        // Update constant block
+        self.constant_block = Some(program.main.first_block.clone());
 
         // Iterate over all blocks, process Phis and create join-want-list
         self.process_phis(
@@ -53,6 +122,7 @@ impl GenContext {
 
         // Insert instructions starting at first basic block (0th is reserved for constants)
         self.insert_instrs(
+            None,
             1,
             get_block_fall_through_ref(program.main.first_block.clone()).unwrap(),
         );
@@ -72,8 +142,6 @@ impl GenContext {
         last_instrs.push("BL exit".into());
         self.get_instr_block_mut(*last_block).extend(last_instrs);
 
-        // Build assembly into string
-        let mut generated_asm = String::new();
         let mut instr_blocks = Vec::from_iter(self.instr_blocks.iter());
         instr_blocks.sort();
         for (id, instrs) in instr_blocks {
@@ -90,18 +158,19 @@ impl GenContext {
     }
 
     fn build_stack_map(&mut self) {
-        let vals_on_stack = self
-            .allocation
-            .spilled_values
-            .values()
-            .flat_map(|v| v.keys())
-            .copied()
-            .collect::<BTreeSet<usize>>();
+        for allocation in self.allocation.iter() {
+            let vals_on_stack = allocation
+                .spilled_values
+                .values()
+                .flat_map(|v| v.keys())
+                .copied()
+                .collect::<BTreeSet<usize>>();
 
-        let mut i = 0;
-        for &val in vals_on_stack.iter() {
-            self.stack_map.insert(val, i);
-            i += 8;
+            let mut i = 0;
+            for &val in vals_on_stack.iter() {
+                self.stack_map.insert(val, i);
+                i += 8; // 8 bytes per value
+            }
         }
     }
 
@@ -150,11 +219,21 @@ impl GenContext {
         self.instr_blocks.entry(id).or_default()
     }
 
-    fn get_reg(&self, id: usize) -> Option<usize> {
-        self.allocation.assignments.get(&id).copied()
+    fn get_reg(&self, func: Option<usize>, id: usize) -> Option<usize> {
+        match func {
+            Some(func) => self
+                .allocation
+                .functions
+                .get(&func)
+                .unwrap()
+                .assignments
+                .get(&id)
+                .copied(),
+            None => self.allocation.main.assignments.get(&id).copied(),
+        }
     }
 
-    fn get_const(&self, id: &usize) -> Option<String> {
+    fn get_const(&self, func: Option<usize>, id: &usize) -> Option<String> {
         // Check first if this is a constant
         let constant_block = self.constant_block.as_ref().unwrap();
         constant_block
@@ -166,22 +245,29 @@ impl GenContext {
             .map(|val| format!("#{}", val.get_const_val().unwrap()))
     }
 
-    fn get_val(&self, id: &usize) -> String {
-        if let Some(const_val) = self.get_const(id) {
+    fn get_val(&self, func: Option<usize>, id: &usize) -> String {
+        if let Some(const_val) = self.get_const(func, id) {
             return const_val;
         }
 
         format!(
             "X{}",
-            self.get_reg(*id)
+            self.get_reg(func, *id)
                 .unwrap_or_else(|| panic!("No register for {}", id))
         )
     }
 
-    fn get_store(&mut self, target: usize) -> Option<(usize, String)> {
-        if let Some(spilled) = self.allocation.spilled_values.get(&target) {
+    fn get_store(&mut self, func: Option<usize>, target: usize) -> Option<(usize, String)> {
+        let spilled = match func {
+            Some(func) => self.allocation.functions.get(&func).unwrap(),
+            None => &self.allocation.main,
+        }
+        .spilled_values
+        .get(&target);
+
+        if let Some(spilled) = spilled {
             if let Some(target_val) = spilled.get(&target) {
-                let target_reg = self.get_reg(*target_val).unwrap();
+                let target_reg = self.get_reg(func, *target_val).unwrap();
                 let stack_pos = self.stack_map.get(&target).unwrap();
                 return Some((
                     target_reg,
@@ -194,11 +280,12 @@ impl GenContext {
 
     fn get_val_in_reg(
         &mut self,
+        func: Option<usize>,
         instr_id: usize,
         val: usize,
         const_target_reg: Option<usize>,
     ) -> (Vec<String>, String) {
-        if let Some(const_val) = self.get_const(&val) {
+        if let Some(const_val) = self.get_const(func, &val) {
             if let Some(target_reg) = const_target_reg {
                 return (
                     vec![format!("MOV X{}, {}", target_reg, const_val)],
@@ -208,12 +295,19 @@ impl GenContext {
             return (vec![], const_val);
         }
 
+        let spilled = match func {
+            Some(func) => self.allocation.functions.get(&func).unwrap(),
+            None => &self.allocation.main,
+        }
+        .spilled_values
+        .get(&instr_id);
+
         // Not a constant, try to return value from reg, otherwise try to load
-        if let Some(reg) = self.get_reg(val) {
+        if let Some(reg) = self.get_reg(func, val) {
             return (vec![], format!("X{}", reg));
-        } else if let Some(spilled) = self.allocation.spilled_values.get(&instr_id) {
+        } else if let Some(spilled) = spilled {
             if let Some(load_into_val) = spilled.get(&val) {
-                let load_into_reg = self.get_reg(*load_into_val).unwrap();
+                let load_into_reg = self.get_reg(func, *load_into_val).unwrap();
                 let stack_pos = self.stack_map.get(&val).unwrap();
                 return (
                     vec![format!(
@@ -229,16 +323,22 @@ impl GenContext {
         );
     }
 
-    fn get_instr_repr(&mut self, ir: &IR, target: usize, block: BlockRef) -> Vec<String> {
-        let target_store = self.get_store(target);
-        let mut target_reg = self.get_reg(target);
+    fn get_instr_repr(
+        &mut self,
+        func: Option<usize>,
+        ir: &IR,
+        target: usize,
+        block: BlockRef,
+    ) -> Vec<String> {
+        let target_store = self.get_store(func, target);
+        let mut target_reg = self.get_reg(func, target);
         if let Some((reg, _)) = target_store {
             target_reg = Some(reg);
         }
         let mut res = Vec::new();
 
         let ensure_is_reg = |x: &usize, reg: usize| {
-            if let Some(const_val) = self.get_const(x) {
+            if let Some(const_val) = self.get_const(func, x) {
                 (
                     vec![format!("MOV X{}, {}", reg, const_val)],
                     format!("X{}", reg),
@@ -268,16 +368,37 @@ impl GenContext {
         res.extend(match ir {
             IR::Read => vec![format!("BL InputNum"), format!("MOV X{target_reg}, X17")],
             IR::Write(x) => {
-                let (mut instrs, x) = self.get_val_in_reg(target, *x, None);
+                let (mut instrs, x) = self.get_val_in_reg(func, target, *x, None);
                 instrs.extend(vec![format!("MOV X17, {}", x), format!("BL OutputNum")]);
                 instrs
             }
             IR::WriteNL => vec![format!("BL OutputNewline")],
+            // User-defined functions
+            IR::Jsr(func) => vec![
+                format!("BL func{}_bb1", func),
+                format!("MOV X{target_reg}, X17"),
+            ],
+            IR::Ret(val) => {
+                if let Some(val) = val {
+                    let (mut instrs, val) =
+                        self.get_val_in_reg(func, target, *val, Some(target_reg));
+                    instrs.extend(vec![
+                        format!("MOV X17, {}", val),
+                        RESTORE_REGISTERS_ASM.to_string(),
+                        "RET".to_string(),
+                    ]);
+                    instrs
+                } else {
+                    vec![RESTORE_REGISTERS_ASM.to_string(), "RET".to_string()]
+                }
+            }
+            IR::GetParam(idx) => vec![format!("GET_PARAM {}", idx)],
+            IR::SetParam(idx, val) => vec![format!("SET_PARAM {} {}", idx, val)],
             IR::Add(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, Some(target_reg));
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
                 let mut reg_y = reg_x.clone();
                 if x != y {
-                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, None);
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, None);
                     instrs.extend(y_instrs);
                     reg_y = new_reg_y;
                 }
@@ -285,10 +406,10 @@ impl GenContext {
                 instrs
             }
             IR::Sub(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, Some(target_reg));
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
                 let mut reg_y = reg_x.clone();
                 if x != y {
-                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, None);
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, None);
                     instrs.extend(y_instrs);
                     reg_y = new_reg_y;
                 }
@@ -296,10 +417,10 @@ impl GenContext {
                 instrs
             }
             IR::Div(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, Some(target_reg));
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
                 let mut reg_y = reg_x.clone();
                 if x != y {
-                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, Some(19));
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, Some(19));
                     instrs.extend(y_instrs);
                     reg_y = new_reg_y;
                 }
@@ -307,10 +428,10 @@ impl GenContext {
                 instrs
             }
             IR::Mul(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, Some(target_reg));
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
                 let mut reg_y = reg_x.clone();
                 if x != y {
-                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, Some(19));
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, Some(19));
                     instrs.extend(y_instrs);
                     reg_y = new_reg_y;
                 }
@@ -318,10 +439,10 @@ impl GenContext {
                 instrs
             }
             IR::Cmp(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(target, *x, None);
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, None);
                 let mut reg_y = reg_x.clone();
                 if x != y {
-                    let (y_instrs, new_reg_y) = self.get_val_in_reg(target, *y, None);
+                    let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, None);
                     instrs.extend(y_instrs);
                     reg_y = new_reg_y;
                 }
@@ -348,20 +469,8 @@ impl GenContext {
                 "BNE bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
-            IR::Bne(_, _) => vec![format!(
-                "BNE bb{}",
-                get_block_branch_ref(block).unwrap().borrow().block_id
-            )],
-            IR::Bne(_, _) => vec![format!(
-                "BNE bb{}",
-                get_block_branch_ref(block).unwrap().borrow().block_id
-            )],
             IR::Ble(_, _) => vec![format!(
                 "BLE bb{}",
-                get_block_branch_ref(block).unwrap().borrow().block_id
-            )],
-            IR::Bne(_, _) => vec![format!(
-                "BNE bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
             IR::Bgt(_, _) => vec![format!(
@@ -371,11 +480,10 @@ impl GenContext {
             IR::Phi(_, _) => {
                 phi = true;
                 vec![]
-            } // TODO is this handled properly?
+            }
             IR::Empty => vec![],
             IR::End => panic!("Unexpected end IR"),
             IR::Const(_) => panic!("Unexpected constant IR"),
-            // _ => panic!("Unimplemented instruction: {:?}", ir),
         });
 
         if let Some((_, store_instr)) = target_store {
@@ -387,7 +495,7 @@ impl GenContext {
         res
     }
 
-    fn insert_instrs(&mut self, instr_block_id: usize, block: BlockRef) {
+    fn insert_instrs(&mut self, func: Option<usize>, instr_block_id: usize, block: BlockRef) {
         // If block already inserted, skip
         if self.instr_blocks.contains_key(&block.borrow().block_id) {
             return;
@@ -398,7 +506,7 @@ impl GenContext {
         // Add instructions to basic block
         let mut instrs = Vec::new();
         for (id, instr) in block.borrow().instructions.iter() {
-            instrs.extend(self.get_instr_repr(instr, *id, block.clone()));
+            instrs.extend(self.get_instr_repr(func, instr, *id, block.clone()));
         }
 
         // Get index of last instr or branch, to insert MOVs before branch
@@ -415,15 +523,15 @@ impl GenContext {
         if let Some(block_join_list) = join_want_list.get(&block_id) {
             // Sort block_join_list by ascending order of from register
             for (from, to) in block_join_list.iter().rev() {
-                if self.get_reg(*to).is_some() {
-                    let (load_instrs, from_val) = self.get_val_in_reg(*to, *from, None);
+                if self.get_reg(func, *to).is_some() {
+                    let (load_instrs, from_val) = self.get_val_in_reg(func, *to, *from, None);
 
                     for (i, e) in load_instrs.iter().enumerate() {
                         instrs.insert(last_instr_index + i, e.to_owned());
                     }
 
                     // If not in same register, add move
-                    let to_val = self.get_val(to);
+                    let to_val = self.get_val(func, to);
                     if from_val != to_val {
                         // instrs.insert(last_instr_index, load_instrs);
                         instrs.insert(
@@ -432,13 +540,20 @@ impl GenContext {
                         );
                     }
                 } else {
+                    let spilled = match func {
+                        Some(func) => self.allocation.functions.get(&func).unwrap(),
+                        None => &self.allocation.main,
+                    }
+                    .spilled_values
+                    .get(&to);
+
                     // If target is on stack, emit store
-                    if let Some(spilled) = self.allocation.spilled_values.get(to) {
+                    if let Some(spilled) = spilled {
                         if let Some(target_val) = spilled.get(to) {
-                            let target_reg = self.get_reg(*target_val).unwrap();
+                            let target_reg = self.get_reg(func, *target_val).unwrap();
 
                             let (load_instrs, from_val) =
-                                self.get_val_in_reg(*to, *from, Some(target_reg));
+                                self.get_val_in_reg(func, *to, *from, Some(target_reg));
 
                             for (i, e) in load_instrs.iter().enumerate() {
                                 instrs.insert(last_instr_index + i, e.to_owned());
@@ -464,12 +579,9 @@ impl GenContext {
         // If fall-through, insert instructions in the same current block
         if let Some(fall_through) = get_block_fall_through_ref(block.clone()) {
             let fall_through_id = fall_through.borrow().block_id;
-            // self.block_map.insert(fall_through_id, block_id);
-            // // Branch instructions will need to reference
-            // self.insert_instrs(block_id, fall_through);
+
             self.block_map.insert(fall_through_id, fall_through_id);
-            // Branch instructions will need to reference
-            self.insert_instrs(fall_through_id, fall_through);
+            self.insert_instrs(func, fall_through_id, fall_through);
         }
 
         // If branch instruction, insert instructions for branch block
@@ -482,7 +594,7 @@ impl GenContext {
             }
 
             self.block_map.insert(branch_id, branch_id);
-            self.insert_instrs(branch_id, branch);
+            self.insert_instrs(func, branch_id, branch);
         }
     }
 }

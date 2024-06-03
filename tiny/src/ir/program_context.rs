@@ -6,7 +6,7 @@ pub struct ProgramContext {
     // global: BasicBlock,
 
     // User-defined functions
-    //
+    pub functions: Vec<(usize, BlockManager)>,
 
     // Main function
     pub main: BlockManager,
