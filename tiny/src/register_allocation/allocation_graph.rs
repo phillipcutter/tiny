@@ -52,10 +52,8 @@ impl AllocationGraph {
         // For each block, build live sets upwards
         for (_, block) in block_map.iter() {
             // Propagate upwards
-            println!("Allocating for block {:?}", block.borrow().block_id);
             self.propagate_live_set_upwards_starting_at(block.clone(), &mut BTreeSet::new());
         }
-        dbg!(&self.instr_live_set);
 
         // Iterate through instr_live_set and add edges
         for live_set in self.instr_live_set.values() {

@@ -277,7 +277,6 @@ impl GenContext {
         if let Some(spilled) = spilled {
             if let Some(target_val) = spilled.get(&target) {
                 let target_reg = self.get_reg(func, *target_val).unwrap();
-                dbg!(func, target);
                 let stack_pos = self.stack_map.get(&target).unwrap();
                 return Some((
                     target_reg,
@@ -375,6 +374,11 @@ impl GenContext {
         }
         let target_reg = target_reg.unwrap_or(1000000); // TODO rearchitect this so we don't need to unwrap target_reg
 
+        let func_prefix = match func {
+            Some(func) => format!("func{}_", func),
+            None => "".to_string(),
+        };
+
         let mut phi = false;
         res.extend(match ir {
             IR::Read => vec![format!("BL InputNum"), format!("MOV X{target_reg}, X17")],
@@ -394,8 +398,7 @@ impl GenContext {
             }
             IR::Ret(val) => {
                 if let Some(val) = val {
-                    let (mut instrs, val) =
-                        self.get_val_in_reg(func, target, *val, Some(target_reg));
+                    let (mut instrs, val) = self.get_val_in_reg(func, target, *val, None);
                     instrs.extend(vec![
                         self.get_stack_dealloc_for_spilled_vals(),
                         format!("MOV X17, {}", val),
@@ -404,7 +407,6 @@ impl GenContext {
                         format!("ADD SP, SP, #{}", self.current_func_depth),
                         "RET".to_string(),
                     ]);
-                    self.current_func_depth = 0;
                     instrs
                 } else {
                     vec![
@@ -485,31 +487,31 @@ impl GenContext {
                 instrs
             }
             IR::Bge(_, _) => vec![format!(
-                "BGE bb{}",
+                "BGE {func_prefix}bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
             IR::Blt(_, _) => vec![format!(
-                "BLT bb{}",
+                "BLT {func_prefix}bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
             IR::Bra(_) => vec![format!(
-                "B bb{}",
+                "B {func_prefix}bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
             IR::Beq(_, _) => vec![format!(
-                "BEQ bb{}",
+                "BEQ {func_prefix}bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
             IR::Bne(_, _) => vec![format!(
-                "BNE bb{}",
+                "BNE {func_prefix}bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
             IR::Ble(_, _) => vec![format!(
-                "BLE bb{}",
+                "BLE {func_prefix}bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
             IR::Bgt(_, _) => vec![format!(
-                "BGT bb{}",
+                "BGT {func_prefix}bb{}",
                 get_block_branch_ref(block).unwrap().borrow().block_id
             )],
             IR::Phi(_, _) => {
@@ -542,7 +544,9 @@ impl GenContext {
         let mut instrs = Vec::new();
 
         if let Some(func) = func {
-            instrs.push(self.get_stack_alloc_for_spilled_vals(func));
+            if block.borrow().block_id == 1 {
+                instrs.push(self.get_stack_alloc_for_spilled_vals(func));
+            }
         }
 
         for (id, instr) in block.borrow().instructions.iter() {
@@ -683,9 +687,6 @@ impl GenContext {
     }
 
     fn get_stack_dealloc_for_spilled_vals(&mut self) -> String {
-        let offset = self.current_stack_offset;
-        self.current_stack_offset = 0;
-
-        format!("ADD sp, sp, #{}", offset)
+        format!("ADD sp, sp, #{}", self.current_stack_offset)
     }
 }

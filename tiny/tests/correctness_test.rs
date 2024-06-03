@@ -204,6 +204,11 @@ func_tests! {
     test_return3 return_val: ("-124", "-124\n"),
     test_many_params many_params: ("", "11\n"),
     test_func_spilling func_spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5\n"),
+    test_fib1 fibonacci: ("0", "0\n"),
+    test_fib2 fibonacci: ("1", "1\n"),
+    test_fib3 fibonacci: ("2", "1\n"),
+    test_fib4 fibonacci: ("3", "2\n"),
+    test_fib5 fibonacci: ("8", "21\n"),
 }
 
 msof_tests! {

@@ -1,0 +1,24 @@
+main
+var res, a;
+
+function fib(x);
+var l, r;
+{
+    if x == 0 then
+        return 0;
+    fi;
+
+    if x == 1 then
+        return 1;
+    fi;
+
+    let l <- call fib(x - 2);
+    let r <- call fib(x - 1);
+
+    return l + r;
+};
+
+{
+    let res <- call fib(call InputNum());
+    call OutputNum(res);
+}.

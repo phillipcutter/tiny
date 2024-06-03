@@ -1,4 +1,4 @@
-use std::{fs::File, io::Write, iter, process::Command};
+use std::{fs::File, io::Write, iter, path::Path, process::Command};
 
 use tiny::{
     codegen::arm64::gen::GenContext,
@@ -121,7 +121,6 @@ fn main() {
     let mut allocator = Allocator::new(args.num_registers as usize);
 
     let alloc_result = allocator.allocate(&ctx);
-    dbg!(&alloc_result);
 
     // If max register is > 16, panic
     for assignments in alloc_result.iter() {
@@ -178,7 +177,12 @@ fn main() {
         }
         .unwrap_or_else(|| {
             keep_binary = false;
-            filename.clone().strip_suffix(".tiny").unwrap().to_string()
+            Path::new(&filename.clone().strip_suffix(".tiny").unwrap().to_string())
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_string()
         });
 
         // Run xcrun -sdk macosx --show-sdk-path

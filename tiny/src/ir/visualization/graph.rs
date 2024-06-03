@@ -46,8 +46,6 @@ impl Graph {
             return;
         }
 
-        dbg!(&block.instructions);
-
         // Add instructions
         let mut instructions = vec![];
         for (idx, instr) in block.instructions.iter() {

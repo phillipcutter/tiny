@@ -126,7 +126,6 @@ impl Allocator {
 
     fn color_graph(&mut self, assignments: &mut BTreeMap<usize, usize>) -> bool {
         let graph = self.allocation_graph.graph.clone();
-        dbg!(&graph);
 
         // If assignments == number of edges, we've assigned all values
         if assignments.len() == graph.nodes.len() {

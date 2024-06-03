@@ -131,8 +131,7 @@ impl Parser {
             self.expect_next_token(Token::LParen);
 
             let mut args: Vec<VarDeclaration> = vec![];
-            while dbg!(self.tokenizer.preview_next()) != Token::RParen {
-                dbg!(&args);
+            while self.tokenizer.preview_next() != Token::RParen {
                 if !args.is_empty() {
                     self.expect_next_token(Token::Comma);
                 }
