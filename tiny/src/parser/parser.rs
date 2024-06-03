@@ -148,7 +148,15 @@ impl Parser {
 
             // Parse body
             self.expect_next_token(Token::LCurly);
-            let body_statements = self.statement_list(&[Token::RCurly]);
+            let mut body_statements = self.statement_list(&[Token::RCurly]);
+
+            // If the last statement is not a return statement, add a return statement
+            if let Some(last) = body_statements.last() {
+                if !matches!(last, Statement::ReturnStatement(_)) {
+                    body_statements.push(Statement::ReturnStatement(None));
+                }
+            }
+
             self.expect_next_token(Token::RCurly);
             self.expect_next_token(Token::Semicolon);
 

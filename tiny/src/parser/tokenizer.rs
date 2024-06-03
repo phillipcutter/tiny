@@ -150,7 +150,15 @@ impl Tokenizer {
                 '*' => Ok(Token::Times),
                 '/' => Ok(Token::Divide),
                 '+' => Ok(Token::Add),
-                '-' => Ok(Token::Subtract),
+                '-' => {
+                    c = self.reader.next_char();
+                    if c.is_alphanumeric() {
+                        self.reader.rewind_n(2);
+                        Ok(self.match_number())
+                    } else {
+                        Ok(Token::Subtract)
+                    }
+                }
                 'l' => {
                     if self.match_str("et") {
                         Ok(Token::Let)
@@ -316,11 +324,22 @@ impl Tokenizer {
         let mut num: Integer = 0;
 
         let mut c = self.reader.next_char();
+
+        let negative = c == '-';
+        if c == '-' {
+            c = self.reader.next_char();
+        }
+
         while c.is_ascii_digit() {
             num = num * 10 + (c as Integer - '0' as Integer);
             c = self.reader.next_char();
         }
         self.reader.rewind_once();
-        Token::Number(num)
+
+        if negative {
+            Token::Number(-num)
+        } else {
+            Token::Number(num)
+        }
     }
 }

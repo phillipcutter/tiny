@@ -1,0 +1,30 @@
+main
+var x;
+{
+    let a <- 0 + 1;
+    let b <- 0 + -1;
+    let c <- 0 + 2;
+    let d <- 0 + -2;
+    let e <- 0 + 3;
+    let f <- 0 + -3;
+    call OutputNum(a);
+    call OutputNum(b);
+    call OutputNum(c);
+    call OutputNum(d);
+    call OutputNum(e);
+    call OutputNum(f);
+    let x <- 10;
+    call OutputNum(x);
+    let x <- x + a;
+    call OutputNum(x);
+    let x <- x + b;
+    call OutputNum(x);
+    let x <- x + c;
+    call OutputNum(x);
+    let x <- x + d;
+    call OutputNum(x);
+    let x <- x + e;
+    call OutputNum(x);
+    let x <- x + f;
+    call OutputNum(x);
+}.

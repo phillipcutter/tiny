@@ -64,7 +64,7 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
 
     // If max register is > 16, panic
     for alloc in allocation.iter() {
-        if alloc.assignments.values().copied().max().unwrap() > REGISTERS {
+        if alloc.assignments.values().copied().max().unwrap_or(0) > REGISTERS {
             panic!(
                 "Register allocation failed, max register > {REGISTERS}, max: {:?}",
                 alloc.assignments.values().copied().max().unwrap()
@@ -193,11 +193,17 @@ main_tests! {
     test_nested_while nested_while: ("3\n2", "2\n4\n"),
     test_many_if_in_loop many_if_in_loop: ("3\n2", "9\n"),
     test_spilling spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5\n"),
+    test_many_vals many_vals: ("", "1\n-1\n2\n-2\n3\n-3\n10\n11\n10\n12\n10\n13\n10\n"),
 }
 
 func_tests! {
     test_basic_func basic_func: ("2", "3\n"),
     test_params params: ("2", "7\n"),
+    test_return1 return_val: ("5", "5\n"),
+    test_return2 return_val: ("136", "136\n"),
+    test_return3 return_val: ("-124", "-124\n"),
+    test_many_params many_params: ("", "11\n"),
+    test_func_spilling func_spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5\n"),
 }
 
 msof_tests! {

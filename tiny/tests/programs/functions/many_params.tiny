@@ -1,0 +1,20 @@
+main
+var a;
+
+void function getNum(a, b, c, d, e, f);
+var x;
+{
+    let x <- 10;
+    let x <- x + a;
+    let x <- x + b;
+    let x <- x + c;
+    let x <- x + d;
+    let x <- x + e;
+    let x <- x + f;
+    return x;
+};
+
+{
+    let a <- call getNum(1, 0 - 1, 2, 0 - 2, 3, -2);
+    call OutputNum(a);
+}.

@@ -171,11 +171,15 @@ fn main() {
         }
 
         // Get output filename from struct or just strip .tiny from input filename
+        let mut keep_binary = true;
         let binary_output = match &args.cmd {
             Commands::Run { bin_output, .. } => bin_output.clone(),
             Commands::Build { bin_output, .. } => bin_output.clone(),
         }
-        .unwrap_or_else(|| filename.clone().strip_suffix(".tiny").unwrap().to_string());
+        .unwrap_or_else(|| {
+            keep_binary = false;
+            filename.clone().strip_suffix(".tiny").unwrap().to_string()
+        });
 
         // Run xcrun -sdk macosx --show-sdk-path
         let lib_path = String::from_utf8(
@@ -228,14 +232,16 @@ fn main() {
 
         let call_binary_output_path = std::env::current_dir().unwrap().join(&binary_output);
 
-        // Add ctrl+c (SIGINT) handler to remove binary on exit
-        let binary_output_handler = binary_output.clone();
-        ctrlc::set_handler(move || {
-            println!("\nRemoving binary...");
-            std::fs::remove_file(&binary_output_handler).unwrap();
-            std::process::exit(0);
-        })
-        .unwrap();
+        if !keep_binary {
+            // Add ctrl+c (SIGINT) handler to remove binary on exit
+            let binary_output_handler = binary_output.clone();
+            ctrlc::set_handler(move || {
+                println!("\nRemoving binary...");
+                std::fs::remove_file(&binary_output_handler).unwrap();
+                std::process::exit(0);
+            })
+            .unwrap();
+        }
 
         // Run the compiled binary, stream stdout/stdin/stderr to parent process
         let result = Command::new(&call_binary_output_path)
@@ -246,8 +252,10 @@ fn main() {
             .expect("failed to execute process");
 
         // If only run, don't keep binary
-        if let Commands::Run { .. } = args.cmd {
-            std::fs::remove_file(&binary_output).unwrap();
+        if !keep_binary {
+            if let Commands::Run { .. } = args.cmd {
+                std::fs::remove_file(&binary_output).unwrap();
+            }
         }
 
         // Return status from command

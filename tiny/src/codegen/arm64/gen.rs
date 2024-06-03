@@ -58,6 +58,7 @@ pub struct GenContext {
 
     current_func_depth: usize,
     getpar_count: usize,
+    current_stack_offset: usize,
 }
 
 impl GenContext {
@@ -71,15 +72,11 @@ impl GenContext {
             stack_map: HashMap::new(),
             current_func_depth: 0,
             getpar_count: 0,
+            current_stack_offset: 0,
         }
     }
 
     pub fn gen(&mut self, program: &ProgramContext) -> String {
-        // Determine stack positions for spilled values
-        self.build_stack_map();
-        let mut stack_size = self.stack_map.len() * 8;
-        stack_size += stack_size % 16; // Ensure stack_size is 16-byte aligned
-
         // Prepare generated assembly
         let mut generated_asm = String::new();
 
@@ -120,6 +117,12 @@ impl GenContext {
         }
         // Update constant block
         self.constant_block = Some(program.main.first_block.clone());
+
+        // Determine stack positions for spilled values
+        self.stack_map.clear();
+        self.build_stack_map();
+        let mut stack_size = self.stack_map.len() * 8;
+        stack_size += stack_size % 16; // Ensure stack_size is 16-byte aligned
 
         // Iterate over all blocks, process Phis and create join-want-list
         self.process_phis(
@@ -165,19 +168,18 @@ impl GenContext {
     }
 
     fn build_stack_map(&mut self) {
-        for allocation in self.allocation.iter() {
-            let vals_on_stack = allocation
-                .spilled_values
-                .values()
-                .flat_map(|v| v.keys())
-                .copied()
-                .collect::<BTreeSet<usize>>();
+        let allocation = &self.allocation.main;
+        let vals_on_stack = allocation
+            .spilled_values
+            .values()
+            .flat_map(|v| v.keys())
+            .copied()
+            .collect::<BTreeSet<usize>>();
 
-            let mut i = 0;
-            for &val in vals_on_stack.iter() {
-                self.stack_map.insert(val, i);
-                i += 8; // 8 bytes per value
-            }
+        let mut i = 0;
+        for &val in vals_on_stack.iter() {
+            self.stack_map.insert(val, i);
+            i += 8; // 8 bytes per value
         }
     }
 
@@ -275,6 +277,7 @@ impl GenContext {
         if let Some(spilled) = spilled {
             if let Some(target_val) = spilled.get(&target) {
                 let target_reg = self.get_reg(func, *target_val).unwrap();
+                dbg!(func, target);
                 let stack_pos = self.stack_map.get(&target).unwrap();
                 return Some((
                     target_reg,
@@ -359,6 +362,7 @@ impl GenContext {
         };
 
         // For any instruction that needs target_reg, if target_reg is none, return empty
+        let no_result_reg = target_reg.is_none();
         if target_reg.is_none() {
             match ir {
                 IR::Read => return res,
@@ -381,15 +385,19 @@ impl GenContext {
             }
             IR::WriteNL => vec![format!("BL OutputNewline")],
             // User-defined functions
-            IR::Jsr(func) => vec![
-                format!("BL func{}_bb1", func),
-                format!("MOV X{target_reg}, X17"),
-            ],
+            IR::Jsr(func) => {
+                let mut instrs = vec![format!("BL func{}_bb1", func)];
+                if (!no_result_reg) {
+                    instrs.push(format!("MOV X{target_reg}, X17"));
+                }
+                instrs
+            }
             IR::Ret(val) => {
                 if let Some(val) = val {
                     let (mut instrs, val) =
                         self.get_val_in_reg(func, target, *val, Some(target_reg));
                     instrs.extend(vec![
+                        self.get_stack_dealloc_for_spilled_vals(),
                         format!("MOV X17, {}", val),
                         RESTORE_REGISTERS_ASM.to_string(),
                         // Restore current_func_depth from loading params
@@ -399,14 +407,18 @@ impl GenContext {
                     self.current_func_depth = 0;
                     instrs
                 } else {
-                    vec![RESTORE_REGISTERS_ASM.to_string(), "RET".to_string()]
+                    vec![
+                        self.get_stack_dealloc_for_spilled_vals(),
+                        RESTORE_REGISTERS_ASM.to_string(),
+                        "RET".to_string(),
+                    ]
                 }
             }
             IR::GetParam(idx) => {
                 self.current_func_depth += 16;
                 vec![format!(
                     "LDR X{target_reg}, [SP, #{}]",
-                    STORE_ASM_OFFSET + (self.getpar_count - idx) * 16
+                    STORE_ASM_OFFSET + (self.getpar_count - idx) * 16 + self.current_stack_offset
                 )]
             }
             IR::SetParam(idx, val) => {
@@ -418,7 +430,7 @@ impl GenContext {
                 instrs
             }
             IR::Add(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(17));
                 let mut reg_y = reg_x.clone();
                 if x != y {
                     let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, None);
@@ -429,7 +441,7 @@ impl GenContext {
                 instrs
             }
             IR::Sub(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(17));
                 let mut reg_y = reg_x.clone();
                 if x != y {
                     let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, None);
@@ -440,7 +452,7 @@ impl GenContext {
                 instrs
             }
             IR::Div(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(17));
                 let mut reg_y = reg_x.clone();
                 if x != y {
                     let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, Some(19));
@@ -451,7 +463,7 @@ impl GenContext {
                 instrs
             }
             IR::Mul(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(17));
                 let mut reg_y = reg_x.clone();
                 if x != y {
                     let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, Some(19));
@@ -528,6 +540,11 @@ impl GenContext {
 
         // Add instructions to basic block
         let mut instrs = Vec::new();
+
+        if let Some(func) = func {
+            instrs.push(self.get_stack_alloc_for_spilled_vals(func));
+        }
+
         for (id, instr) in block.borrow().instructions.iter() {
             // If instr is a getpar, count consecutive getpars
             if let IR::GetParam(x) = instr {
@@ -551,6 +568,7 @@ impl GenContext {
             } else {
                 self.getpar_count = 0;
             }
+
             instrs.extend(self.get_instr_repr(func, instr, *id, block.clone()));
         }
 
@@ -641,5 +659,33 @@ impl GenContext {
             self.block_map.insert(branch_id, branch_id);
             self.insert_instrs(func, branch_id, branch);
         }
+    }
+
+    fn get_stack_alloc_for_spilled_vals(&mut self, func: usize) -> String {
+        self.stack_map.clear();
+
+        let allocation = &self.allocation.functions.get(&func).unwrap();
+        let vals_on_stack = allocation
+            .spilled_values
+            .values()
+            .flat_map(|v| v.keys())
+            .copied()
+            .collect::<BTreeSet<usize>>();
+
+        let mut i = 0;
+        for &val in vals_on_stack.iter() {
+            self.stack_map.insert(val, i);
+            i += 8; // 8 bytes per value
+        }
+
+        self.current_stack_offset = i + (i % 16);
+        format!("SUB sp, sp, #{}", i + (i % 16))
+    }
+
+    fn get_stack_dealloc_for_spilled_vals(&mut self) -> String {
+        let offset = self.current_stack_offset;
+        self.current_stack_offset = 0;
+
+        format!("ADD sp, sp, #{}", offset)
     }
 }
