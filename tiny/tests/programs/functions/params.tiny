@@ -1,0 +1,17 @@
+main
+var a;
+
+void function getNum(x, y, z);
+var b;
+{
+    let b <- call InputNum();
+    let b <- b + x;
+    let b <- b * y;
+    let b <- b + z;
+    return b;
+};
+
+{
+    let a <- call getNum(1, 2, 1);
+    call OutputNum(a);
+}.

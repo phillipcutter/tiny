@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::parser::{
-    node::{Expression, MainFunc, Relation, Statement, Term},
+    node::{Expression, FunctionDeclaration, MainFunc, Relation, Statement, Term},
     token::{ExpressionToken, RelationToken},
     tokenizer::{INPUT_NUM, OUTPUT_NEWLINE, OUTPUT_NUM},
 };
@@ -120,9 +120,23 @@ impl IrBuilder {
         }
     }
 
-    fn build_manager_for_stmts(&mut self, stmts: &[Statement]) -> BlockManager {
+    fn build_manager_for_stmts(
+        &mut self,
+        stmts: &[Statement],
+        func: Option<&FunctionDeclaration>,
+    ) -> BlockManager {
         let block = self.manager.first_block.clone();
         let first_block = block.borrow_mut().add_block_fall_through(block.clone());
+
+        if let Some(func) = func {
+            // Add parameters to block
+            for (i, param) in func.args.iter().enumerate() {
+                let get_param = first_block.borrow_mut().add_instruction(IR::GetParam(i));
+                first_block
+                    .borrow_mut()
+                    .add_assignment(param.name, get_param);
+            }
+        }
 
         self.add_stmts_to_block(first_block, stmts);
 
@@ -139,12 +153,13 @@ impl IrBuilder {
 
         let mut func_block_managers = vec![];
         for func in main.functions.iter() {
-            let manager = self.build_manager_for_stmts(&func.statements);
+            let manager = self.build_manager_for_stmts(&func.statements, Some(&func));
+
             func_block_managers.push((func.name, manager));
         }
 
         ProgramContext {
-            main: self.build_manager_for_stmts(&main.statements),
+            main: self.build_manager_for_stmts(&main.statements, None),
             functions: func_block_managers,
         }
     }

@@ -28,6 +28,8 @@ const SAVE_REGISTERS_ASM: &str = "\
     STR X16, [SP, #-16]!
     ";
 
+const STORE_ASM_OFFSET: usize = 160;
+
 const RESTORE_REGISTERS_ASM: &str = "\
 \n    // Restore X0-X16, link register, and frame pointer
     LDR X16, [SP], #16
@@ -53,6 +55,9 @@ pub struct GenContext {
     join_want_list: HashMap<usize, Vec<(usize, usize)>>,
 
     stack_map: HashMap<usize, usize>,
+
+    current_func_depth: usize,
+    getpar_count: usize,
 }
 
 impl GenContext {
@@ -64,6 +69,8 @@ impl GenContext {
             constant_block: None,
             join_want_list: HashMap::new(),
             stack_map: HashMap::new(),
+            current_func_depth: 0,
+            getpar_count: 0,
         }
     }
 
@@ -385,15 +392,31 @@ impl GenContext {
                     instrs.extend(vec![
                         format!("MOV X17, {}", val),
                         RESTORE_REGISTERS_ASM.to_string(),
+                        // Restore current_func_depth from loading params
+                        format!("ADD SP, SP, #{}", self.current_func_depth),
                         "RET".to_string(),
                     ]);
+                    self.current_func_depth = 0;
                     instrs
                 } else {
                     vec![RESTORE_REGISTERS_ASM.to_string(), "RET".to_string()]
                 }
             }
-            IR::GetParam(idx) => vec![format!("GET_PARAM {}", idx)],
-            IR::SetParam(idx, val) => vec![format!("SET_PARAM {} {}", idx, val)],
+            IR::GetParam(idx) => {
+                self.current_func_depth += 16;
+                vec![format!(
+                    "LDR X{target_reg}, [SP, #{}]",
+                    STORE_ASM_OFFSET + (self.getpar_count - idx) * 16
+                )]
+            }
+            IR::SetParam(idx, val) => {
+                let (mut instrs, val) = self.get_val_in_reg(func, target, *val, Some(17)); // TODO: This should be allocated by register allocator
+                instrs.extend(vec![
+                    "SUB SP, SP, #16".to_string(),
+                    format!("STR {}, [SP]", val),
+                ]);
+                instrs
+            }
             IR::Add(x, y) => {
                 let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(target_reg));
                 let mut reg_y = reg_x.clone();
@@ -506,6 +529,28 @@ impl GenContext {
         // Add instructions to basic block
         let mut instrs = Vec::new();
         for (id, instr) in block.borrow().instructions.iter() {
+            // If instr is a getpar, count consecutive getpars
+            if let IR::GetParam(x) = instr {
+                if self.getpar_count == 0 {
+                    let mut count = false;
+                    let mut getpar_count = *x;
+                    for (next_id, next_instr) in block.borrow().instructions.iter() {
+                        if *id == *next_id {
+                            count = true;
+                        }
+                        if count {
+                            if let IR::GetParam(next_x) = next_instr {
+                                getpar_count = *next_x;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    self.getpar_count = getpar_count;
+                }
+            } else {
+                self.getpar_count = 0;
+            }
             instrs.extend(self.get_instr_repr(func, instr, *id, block.clone()));
         }
 

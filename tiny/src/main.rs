@@ -55,11 +55,11 @@ enum Commands {
         filename: String,
 
         /// Assembly output file
-        #[arg(long, value_name = "asm")]
+        #[arg(long = "asm", value_name = "asm")]
         asm_output: Option<String>,
 
         /// Binary output file
-        #[arg(long, value_name = "bin")]
+        #[arg(long = "bin", value_name = "bin")]
         bin_output: Option<String>,
     },
     Run {
@@ -251,6 +251,6 @@ fn main() {
         }
 
         // Return status from command
-        std::process::exit(result.status.code().unwrap());
+        std::process::exit(result.status.code().unwrap_or(1));
     }
 }

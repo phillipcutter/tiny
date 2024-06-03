@@ -164,6 +164,21 @@ macro_rules! msof_tests {
     }
 }
 
+macro_rules! func_tests {
+    ($($name:ident $filename:ident: $value:expr,)*) => {
+    $(
+        #[test]
+        fn $name() {
+            let (input, expected) = $value;
+
+            // Do compilation
+            test_prog_with_input(include_str!(concat!("programs/functions/", stringify!($filename), ".tiny")), input, expected);
+
+        }
+    )*
+    }
+}
+
 main_tests! {
     test_basic basic: ("2", "3\n"),
     test_if if: ("2", "2\n4\n4\n"),
@@ -178,7 +193,11 @@ main_tests! {
     test_nested_while nested_while: ("3\n2", "2\n4\n"),
     test_many_if_in_loop many_if_in_loop: ("3\n2", "9\n"),
     test_spilling spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5\n"),
+}
+
+func_tests! {
     test_basic_func basic_func: ("2", "3\n"),
+    test_params params: ("2", "7\n"),
 }
 
 msof_tests! {

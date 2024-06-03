@@ -51,6 +51,17 @@ impl Tokenizer {
     }
 
     pub fn get_identifier(&mut self) -> usize {
+        // If next token is an identifier, return it
+        // Otherwise, if there is a next token, panic
+        if let Some(t) = self.next.clone() {
+            if let Token::Identifier(id) = t {
+                self.next = None;
+                return id;
+            } else {
+                panic!("Expected identifier, but found {:?}", t);
+            }
+        }
+
         let mut s = String::new();
 
         let mut c = self.reader.next_char();
