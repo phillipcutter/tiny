@@ -21,6 +21,10 @@ struct Args {
     #[command(subcommand)]
     cmd: Commands,
 
+    /// Disable strict parsing mode (allows for negative numbers)
+    #[arg(long, action, default_value_t = true, global = true)]
+    disable_strict: bool,
+
     /// Perform common enable subexpression elimination (NOTE POSSIBLY NOT WORKING)
     #[arg(long, action, default_value_t = true, global = true)]
     disable_cse: bool,
@@ -77,9 +81,6 @@ enum Commands {
 }
 
 fn main() {
-    // println!("tiny compiler v0.01 by Phillip Cutter");
-    // println!();
-
     let args = Args::parse();
 
     let filename = match &args.cmd {
@@ -87,16 +88,16 @@ fn main() {
         Commands::Build { filename, .. } => filename.clone(),
     };
     let reader = FileReader::new(filename.clone());
-    let mut tokenizer = Tokenizer::new(reader);
+    let mut tokenizer = Tokenizer::new(reader, !args.disable_strict);
     let main;
     {
-        let mut parser = Parser::new(tokenizer);
+        let mut parser = Parser::new(tokenizer, !args.disable_strict);
 
         main = parser.computation();
         tokenizer = parser.tokenizer;
     }
 
-    let mut builder = IrBuilder::new(!args.disable_cse, Some(tokenizer.ident_table.clone()));
+    let mut builder = IrBuilder::new(!args.disable_cse, tokenizer.ident_table.clone());
 
     let ctx = builder.build_program_context(main);
 

@@ -11,10 +11,12 @@ pub struct Tokenizer {
     pub last_tok_start: usize,
     pub last_tok_end: usize,
     pub ident_table: HashMap<String, usize>,
+
+    strict_mode: bool,
 }
 
 fn is_whitespace(c: char) -> bool {
-    c == ' ' || c == '\t' || c == '\n'
+    c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\x0c' || c == '\x0b'
 }
 
 pub const INPUT_NUM: usize = 0;
@@ -22,7 +24,7 @@ pub const OUTPUT_NUM: usize = 1;
 pub const OUTPUT_NEWLINE: usize = 2;
 
 impl Tokenizer {
-    pub fn new(reader: FileReader) -> Self {
+    pub fn new(reader: FileReader, strict_mode: bool) -> Self {
         let mut ident_table = HashMap::new();
 
         ident_table.insert("InputNum".to_string(), INPUT_NUM);
@@ -35,7 +37,62 @@ impl Tokenizer {
             last_tok_start: 0,
             last_tok_end: 0,
             ident_table,
+            strict_mode,
         }
+    }
+
+    pub fn error(&mut self, error_msg: &str) -> ! {
+        const RED: &str = "\x1b[91m";
+        const PURPLE: &str = "\x1b[95m";
+        const YELLOW: &str = "\x1b[93m";
+        const END: &str = "\x1b[0m";
+
+        let line = self.reader.line_number();
+        // Last line will be at least 3 before, but if there's not 3 previously, it will be 0
+        let first_line = if line > 3 { line - 3 } else { 0 };
+        let prev_line = if line > 1 { line - 1 } else { 0 };
+
+        let prev = self
+            .reader
+            .lines_with_line_numbers(first_line, prev_line)
+            .iter()
+            .map(|(n, l)| format!("{}{:>4} |{} {}", PURPLE, n, END, l))
+            .collect::<Vec<String>>()
+            .join("\n");
+
+        let next = self
+            .reader
+            .lines_with_line_numbers(line + 1, line + 3)
+            .iter()
+            .map(|(n, l)| format!("{}{:>4} |{} {}", PURPLE, n, END, l))
+            .collect::<Vec<String>>()
+            .join("\n");
+
+        let current = format!(
+            "{}{:>4} |{} {}",
+            PURPLE,
+            self.reader.line_number(),
+            END,
+            self.reader.current_line()
+        );
+
+        let start = self.last_tok_start;
+        let end = self.last_tok_end;
+
+        // annotation should have carets (^) under errored token
+        let annotation = format!(
+            "{:>4}   {}{}{}{}\n\t{}{}{}\n",
+            "",
+            " ".repeat(start),
+            YELLOW,
+            "^".repeat(end - start),
+            END,
+            RED,
+            error_msg,
+            END,
+        );
+
+        panic!("{}\n{}\n{}\n{}\n", prev, current, annotation, next);
     }
 
     fn match_str(&mut self, s: &str) -> bool {
@@ -82,10 +139,23 @@ impl Tokenizer {
     }
 
     pub fn preview_next(&mut self) -> Token {
+        // debug start line char pos
+        // println!(
+        //     "before: {} {}",
+        //     self.reader.line_number(),
+        //     self.reader.get_line_position(),
+        // );
         if self.next.is_none() {
             self.next = Some(self.get_next().unwrap());
         }
-        self.next.as_ref().unwrap().clone()
+        let t = self.next.as_ref().unwrap().clone();
+        // println!(
+        //     "after for t {:?}: {} {}",
+        //     t,
+        //     self.reader.line_number(),
+        //     self.reader.get_line_position(),
+        // );
+        t
     }
 
     pub fn get_next(&mut self) -> Result<Token, SyntaxError> {
@@ -152,10 +222,11 @@ impl Tokenizer {
                 '+' => Ok(Token::Add),
                 '-' => {
                     c = self.reader.next_char();
-                    if c.is_alphanumeric() {
+                    if c.is_numeric() {
                         self.reader.rewind_n(2);
                         Ok(self.match_number())
                     } else {
+                        self.reader.rewind_once();
                         Ok(Token::Subtract)
                     }
                 }
@@ -281,7 +352,7 @@ impl Tokenizer {
                         self.reader.rewind_once();
                         Ok(self.match_number())
                     } else {
-                        panic!("Unknown token for char '{}'", c);
+                        self.error(&format!("Unknown token for char '{:?}': {}", c as u8, c));
                     }
                 }
             };
@@ -325,9 +396,12 @@ impl Tokenizer {
 
         let mut c = self.reader.next_char();
 
-        let negative = c == '-';
-        if c == '-' {
-            c = self.reader.next_char();
+        let mut negative = false;
+        if (!self.strict_mode) {
+            negative = c == '-';
+            if c == '-' {
+                c = self.reader.next_char();
+            }
         }
 
         while c.is_ascii_digit() {

@@ -82,6 +82,8 @@ impl GenContext {
 
         // Handle user-defined functions
         for (name, function) in program.functions.iter() {
+            self.current_func_depth = 0; // Reset current function depth
+
             // Update constant block
             self.constant_block = Some(function.first_block.clone());
 
@@ -387,7 +389,7 @@ impl GenContext {
                 instrs.extend(vec![format!("MOV X17, {}", x), format!("BL OutputNum")]);
                 instrs
             }
-            IR::WriteNL => vec![format!("BL OutputNewline")],
+            IR::WriteNL => vec![format!("BL OutputNewLine")],
             // User-defined functions
             IR::Jsr(func) => {
                 let mut instrs = vec![format!("BL func{}_bb1", func)];
@@ -404,7 +406,10 @@ impl GenContext {
                         format!("MOV X17, {}", val),
                         RESTORE_REGISTERS_ASM.to_string(),
                         // Restore current_func_depth from loading params
-                        format!("ADD SP, SP, #{}", self.current_func_depth),
+                        format!(
+                            "ADD SP, SP, #{} // Restore stack after loading params",
+                            self.current_func_depth
+                        ),
                         "RET".to_string(),
                     ]);
                     instrs
@@ -419,8 +424,12 @@ impl GenContext {
             IR::GetParam(idx) => {
                 self.current_func_depth += 16;
                 vec![format!(
-                    "LDR X{target_reg}, [SP, #{}]",
-                    STORE_ASM_OFFSET + (self.getpar_count - idx) * 16 + self.current_stack_offset
+                    "LDR X{target_reg}, [SP, #{}] // {} + ({} - {}) * 16 + {}",
+                    STORE_ASM_OFFSET + (self.getpar_count - idx) * 16 + self.current_stack_offset,
+                    STORE_ASM_OFFSET,
+                    self.getpar_count,
+                    idx,
+                    self.current_stack_offset
                 )]
             }
             IR::SetParam(idx, val) => {
@@ -476,7 +485,7 @@ impl GenContext {
                 instrs
             }
             IR::Cmp(x, y) => {
-                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, None);
+                let (mut instrs, reg_x) = self.get_val_in_reg(func, target, *x, Some(17));
                 let mut reg_y = reg_x.clone();
                 if x != y {
                     let (y_instrs, new_reg_y) = self.get_val_in_reg(func, target, *y, None);
@@ -683,7 +692,7 @@ impl GenContext {
         }
 
         self.current_stack_offset = i + (i % 16);
-        format!("SUB sp, sp, #{}", i + (i % 16))
+        format!("SUB sp, sp, #{}", self.current_stack_offset)
     }
 
     fn get_stack_dealloc_for_spilled_vals(&mut self) -> String {

@@ -42,8 +42,12 @@ var a, b, c, d, e, f, g, h; {
     od;
 
     call OutputNum(a);
+    call OutputNewLine();
     call OutputNum(b);
+    call OutputNewLine();
     call OutputNum(c);
+    call OutputNewLine();
     call OutputNum(d);
+    call OutputNewLine();
     call OutputNum(e);
 }.

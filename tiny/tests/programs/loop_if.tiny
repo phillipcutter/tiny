@@ -12,12 +12,17 @@ var a; {
                 let y <- i + 1;
                 let j <- j + 1;
                 call OutputNum(j);
+                call OutputNewLine();
                 call OutputNum(x);
+                call OutputNewLine();
                 if y == 5 then
                     call OutputNum(j);
+                    call OutputNewLine();
                 else
                     call OutputNum(j);
-                    call OutputNum(x)
+                    call OutputNewLine();
+                    call OutputNum(x);
+                    call OutputNewLine()
                 fi
             else
                 let j <- j + 1;

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     iter,
 };
 
@@ -83,6 +83,8 @@ impl Allocator {
     }
 
     fn get_allocation_for_block(&mut self, block: BlockRef) -> Allocation {
+        self.allocation_graph = AllocationGraph::new();
+
         // Build interference graph from bottom, upwards, building down as needed too
         self.allocation_graph.build_from(block);
 
@@ -116,8 +118,7 @@ impl Allocator {
             );
         }
 
-        self.allocation_graph = AllocationGraph::new();
-
+        // panic!();
         Allocation {
             assignments,
             spilled_values: spilled,
@@ -187,6 +188,21 @@ impl Allocator {
         // Remove it from graph
         self.allocation_graph.graph.remove_node(val);
 
+        // Build map of instr IDs to next instr ID
+        let mut instr_id_to_next = BTreeMap::new();
+        let instrs_ids: Vec<usize> = self
+            .allocation_graph
+            .instr_live_set
+            .keys()
+            .copied()
+            .collect();
+        for i in 0..instrs_ids.len() {
+            if i >= instrs_ids.len() - 1 {
+                break;
+            }
+            instr_id_to_next.insert(instrs_ids[i] + 1, instrs_ids[i + 1] + 1);
+        }
+
         // For each instruction that references this new value, add a node to graph with necessary edges
         let live_set_ids = self.allocation_graph.instr_live_set.clone();
         for &instr_id in self.allocation_graph.instr_map.keys() {
@@ -225,12 +241,22 @@ impl Allocator {
                 // Add new node to graph
                 self.allocation_graph.graph.nodes.insert(next_val_id);
 
+                // Get the next instr ID to get live set right before it
+                let next_instr_id = instr_id_to_next.get(&instr_id).copied();
+
                 // Add edge for every value in live set after instr_id
-                let next_live_set = self
-                    .allocation_graph
-                    .instr_live_set
-                    .entry(instr_id)
-                    .or_default();
+                let next_live_set = match next_instr_id {
+                    Some(next_instr_id) => self
+                        .allocation_graph
+                        .instr_live_set
+                        .entry(next_instr_id - 1)
+                        .or_default(),
+                    None => self
+                        .allocation_graph
+                        .instr_live_set
+                        .entry(instr_id)
+                        .or_default(),
+                };
 
                 // Add value to live_set
                 next_live_set.insert(next_val_id);

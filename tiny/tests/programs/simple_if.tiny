@@ -4,5 +4,5 @@ var a; {
     if a < 10 then
         let a <- 10;
     fi;
-    call OutputNum(a);
+    call OutputNum(a)
 }.

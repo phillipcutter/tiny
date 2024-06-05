@@ -22,19 +22,20 @@ fn pseudo_random() -> String {
 
 static PRINT_DOM_LABELS: bool = false;
 static COMPILER_CSE: bool = true;
+static STRICT_PARSING: bool = false;
 
 fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     let reader = FileReader::new_from_string(program.to_string());
-    let mut tokenizer = Tokenizer::new(reader);
+    let mut tokenizer = Tokenizer::new(reader, STRICT_PARSING);
     let main;
     {
-        let mut parser = Parser::new(tokenizer);
+        let mut parser = Parser::new(tokenizer, STRICT_PARSING);
 
         main = parser.computation();
         tokenizer = parser.tokenizer;
     }
 
-    let mut builder = IrBuilder::new(COMPILER_CSE, Some(tokenizer.ident_table.clone()));
+    let mut builder = IrBuilder::new(COMPILER_CSE, tokenizer.ident_table.clone());
 
     let ctx = builder.build_program_context(main);
 
@@ -58,7 +59,7 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     // let mut graph_test_output = File::create(&graph_filename).unwrap();
     // graph_test_output.write_all(res.as_bytes()).unwrap();
 
-    let REGISTERS = 3;
+    let REGISTERS = 5;
     let mut allocator = Allocator::new(REGISTERS);
     let allocation = allocator.allocate(&ctx);
 
@@ -150,18 +151,55 @@ macro_rules! main_tests {
 }
 
 macro_rules! msof_tests {
-    ($($name:ident $filename:ident: $value:expr,)*) => {
+    ($($name:ident: $value:expr,)*) => {
     $(
         #[test]
         fn $name() {
-            let (input, expected) = $value;
+            let (filename, input, expected) = $value;
+            let path = "tests/programs/msof/".to_string() + filename;
+            // Open file at path
+            let contents = std::fs::read_to_string(path).unwrap();
 
             // Do compilation
-            test_prog_with_input(include_str!(concat!("programs/msof/", stringify!($filename), ".tiny")), input, expected);
+            test_prog_with_input(&contents, input, expected);
 
         }
     )*
     }
+}
+
+const MANDELBROT_OUTPUT: &str = include_str!("./mandelbrot_output.txt");
+
+msof_tests! {
+    test_msof_nested_if_while: ("nested_if_while.tny", "9\n6\n", "100"),
+    test_msof_commutative_add_constant_prop: ("commutative_add_constant_prop.tny", "3", "5"),
+    test_msof_commutative_mul_constant_prop: ("commutative_mul_constant_prop.tny", "7", "28"),
+    test_msof_copyPropagation: ("copyPropagation.tiny", "8", "8"),
+    test_msof_emptyFunc: ("emptyFunc.ty", "", "23"),
+    test_msof_fibonacci1: ("fibonacci.ty", "5", "5\n"),
+    test_msof_fibonacci2: ("fibonacci.ty", "9", "34\n"),
+    test_msof_copyPropagationLoop: ("copyPropagationLoop.tiny", "8", "21\n"),
+    test_msof_gcd: ("gcd.tiny", "", "11\n"),
+    test_msof_just_add: ("just_add.ty", "", ""),
+    test_msof_mandelbrot: ("mandelbrot.tiny", "", MANDELBROT_OUTPUT),
+    test_msof_many_if_in_loop: ("many_if_in_loop.tiny", "3\n2", "9"),
+    test_msof_nested_while: ("nested_while.tiny", "3\n7", "714"),
+    test_msof_nestedif: ("nestedif.tiny", "8\n2", "0"),
+    test_msof_phi_nesting: ("phi-nesting.tiny", "3\n18", "111\n17\n17\n111\n16\n16\n111\n15\n15\n111\n14\n14\n111\n13\n13\n111\n12\n12\n111\n11\n11\n10\n11\n"),
+    test_msof_spilling: ("spilling.tiny", "1\n2\n3", "1234345"),
+    test_msof_complex_void_call: ("testComplexVoidCall.txt", "", ""),
+    test_msof_simple_return: ("testSimpleReturn.txt", "", ""),
+    test_msof_simple_func: ("test_simple_func.ty", "", "69"),
+    test_msof_simple_if_else1: ("test_simple_if_else.ty", "1","1"),
+    test_msof_simple_if_else2: ("test_simple_if_else.ty", "-124","2"),
+    test_msof_transcription1: ("transcription.tny", "1\n", "10"),
+    test_msof_transcription2: ("transcription.tny", "7\n", "10"),
+    test_msof_transcription3: ("transcription.tny", "-4\n", "10"),
+    test_msof_transcription4: ("transcription.tny", "19\n", "20"),
+    test_msof_triple_add: ("triple_add.ty", "", "3"),
+    test_msof_while: ("while.ty", "", "10"),
+    test_msof_while_2x: ("while_2x.ty", "", "11"),
+    test_msof_while_if: ("while_if.ty", "", "10"),
 }
 
 macro_rules! func_tests {
@@ -180,37 +218,33 @@ macro_rules! func_tests {
 }
 
 main_tests! {
-    test_basic basic: ("2", "3\n"),
-    test_if if: ("2", "2\n4\n4\n"),
-    test_loop loop: ("-23", "10\n"),
-    test_loop_if loop_if: ("2", "3\n1\n3\n1\n4\n1\n4\n1\n5\n1\n5\n1\n6\n1\n6\n1\n7\n1\n7\n1\n8\n1\n8\n1\n9\n1\n9\n1\n10\n1\n10\n1\n11\n1\n11\n1\n10\n"),
-    test_simple_if_lt simple_if: ("3", "10\n"),
-    test_simple_if_gt simple_if: ("15", "15\n"),
-    test_simple_loop simple_loop: ("4", "4\n5\n6\n7\n8\n9\n10\n"),
-    test_simple_loop2 simple_loop2: ("2", "2\n2\n2\n2\n2\n2\n2\n2\n2\n2\n10\n"),
-    test_simple_loop_if simple_loop_if: ("3", "2\n-7\n"),
-    test_big big: ("2\n3", "10\n4\n6\n-1\n6\n"),
-    test_nested_while nested_while: ("3\n2", "2\n4\n"),
-    test_many_if_in_loop many_if_in_loop: ("3\n2", "9\n"),
-    test_spilling spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5\n"),
-    test_many_vals many_vals: ("", "1\n-1\n2\n-2\n3\n-3\n10\n11\n10\n12\n10\n13\n10\n"),
+    test_basic basic: ("2", "3"),
+    test_if if: ("2", "2\n4\n4"),
+    test_loop loop: ("-23", "10"),
+    test_loop_if loop_if: ("2", "3\n1\n3\n1\n4\n1\n4\n1\n5\n1\n5\n1\n6\n1\n6\n1\n7\n1\n7\n1\n8\n1\n8\n1\n9\n1\n9\n1\n10\n1\n10\n1\n11\n1\n11\n1\n10"),
+    test_simple_if_lt simple_if: ("3", "10"),
+    test_simple_if_gt simple_if: ("15", "15"),
+    test_simple_loop simple_loop: ("4", "4\n5\n6\n7\n8\n9\n10"),
+    test_simple_loop2 simple_loop2: ("2", "2\n2\n2\n2\n2\n2\n2\n2\n2\n2\n10"),
+    test_simple_loop_if simple_loop_if: ("3", "2\n-7"),
+    test_big big: ("2\n3", "10\n4\n6\n-1\n6"),
+    test_nested_while nested_while: ("3\n2", "2\n4"),
+    test_many_if_in_loop many_if_in_loop: ("3\n2", "9"),
+    test_spilling spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5"),
+    test_many_vals many_vals: ("", "1\n-1\n2\n-2\n3\n-3\n10\n11\n10\n12\n10\n13\n10"),
 }
 
 func_tests! {
-    test_basic_func basic_func: ("2", "3\n"),
-    test_params params: ("2", "7\n"),
-    test_return1 return_val: ("5", "5\n"),
-    test_return2 return_val: ("136", "136\n"),
-    test_return3 return_val: ("-124", "-124\n"),
-    test_many_params many_params: ("", "11\n"),
-    test_func_spilling func_spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5\n"),
-    test_fib1 fibonacci: ("0", "0\n"),
-    test_fib2 fibonacci: ("1", "1\n"),
-    test_fib3 fibonacci: ("2", "1\n"),
-    test_fib4 fibonacci: ("3", "2\n"),
-    test_fib5 fibonacci: ("8", "21\n"),
-}
-
-msof_tests! {
-    test_nested_if_while nested_if_while: ("9\n6\n", "10\n0\n"),
+    test_basic_func basic_func: ("2", "3"),
+    test_params params: ("2", "7"),
+    test_return1 return_val: ("5", "5"),
+    test_return2 return_val: ("136", "136"),
+    test_return3 return_val: ("-124", "-124"),
+    test_many_params many_params: ("", "11"),
+    test_func_spilling func_spilling: ("1\n2\n3", "1\n2\n3\n4\n3\n4\n5"),
+    test_fib1 fibonacci: ("0", "0"),
+    test_fib2 fibonacci: ("1", "1"),
+    test_fib3 fibonacci: ("2", "1"),
+    test_fib4 fibonacci: ("3", "2"),
+    test_fib5 fibonacci: ("8", "21"),
 }

@@ -23,13 +23,12 @@ pub struct IrBuilder {
 }
 
 impl IrBuilder {
-    pub fn new(enable_cse: bool, var_to_ident: Option<HashMap<String, usize>>) -> Self {
+    pub fn new(enable_cse: bool, var_to_ident: HashMap<String, usize>) -> Self {
+        let ident_table: HashMap<usize, String> =
+            var_to_ident.iter().map(|(k, v)| (*v, k.clone())).collect();
         IrBuilder {
-            manager: BlockManager::new(enable_cse),
-            ident_to_var: match var_to_ident {
-                Some(map) => map.iter().map(|(k, v)| (*v, k.clone())).collect(),
-                None => HashMap::new(),
-            },
+            manager: BlockManager::new(enable_cse, ident_table.clone()),
+            ident_to_var: ident_table,
             functions: HashSet::new(),
         }
     }
@@ -93,10 +92,16 @@ impl IrBuilder {
                     }
 
                     // Set parameter for each arguments
+                    let mut param_results = vec![];
                     for (i, arg) in arg_exprs.iter().enumerate() {
                         let arg_res = self.expression(block, arg);
 
-                        block.add_instruction(IR::SetParam(i, arg_res));
+                        param_results.push(arg_res);
+                    }
+
+                    dbg!(&param_results);
+                    for (i, res) in param_results.iter().enumerate() {
+                        block.add_instruction(IR::SetParam(i, *res));
                     }
 
                     block.add_instruction(IR::Jsr(*ident))
@@ -140,7 +145,10 @@ impl IrBuilder {
 
         self.add_stmts_to_block(first_block, stmts);
 
-        let new_manager = BlockManager::new(self.manager.instr_manager.borrow().is_cse_enabled());
+        let new_manager = BlockManager::new(
+            self.manager.instr_manager.borrow().is_cse_enabled(),
+            self.ident_to_var.clone(),
+        );
 
         mem::replace(&mut self.manager, new_manager)
     }
@@ -468,11 +476,12 @@ impl IrBuilder {
         duplicated_ids.sort_by(|a, b| b.cmp(a));
 
         for (ids_removed, id) in duplicated_ids.into_iter().enumerate() {
+            println!("Removing duplicated instruction {}", id);
             let idx = block
                 .borrow()
                 .instructions
                 .iter()
-                .position(|(i, _)| *i == *id - ids_removed)
+                .position(|(i, _)| *i == *id)
                 .unwrap();
             self.remove_instr_at_idx(block.clone(), idx);
         }

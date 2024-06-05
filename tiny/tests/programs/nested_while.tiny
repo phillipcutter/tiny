@@ -18,5 +18,6 @@ var a, b, c, d, i, j; {
         let i <- i + 1;
     od;
     call OutputNum(c);
+    call OutputNewLine();
     call OutputNum(d);
 }.

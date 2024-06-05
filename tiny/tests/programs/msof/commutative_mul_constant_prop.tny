@@ -1,0 +1,6 @@
+main
+var x;
+{
+    let x <- call InputNum();
+    call OutputNum(2*x*2);
+}.

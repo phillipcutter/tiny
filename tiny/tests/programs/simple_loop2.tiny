@@ -7,6 +7,7 @@ var a; {
         let x <- x + 1;
         let y <- j + 1;
         call OutputNum(j);
+        call OutputNewLine();
         let i <- i + 1;
     od;
     call OutputNum(x);

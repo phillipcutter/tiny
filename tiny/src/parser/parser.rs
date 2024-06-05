@@ -13,11 +13,15 @@ use crate::parser::node::Statement;
 
 pub struct Parser {
     pub tokenizer: Tokenizer,
+    strict_mode: bool,
 }
 
 impl Parser {
-    pub fn new(tokenizer: Tokenizer) -> Self {
-        Parser { tokenizer }
+    pub fn new(tokenizer: Tokenizer, strict_mode: bool) -> Self {
+        Parser {
+            tokenizer,
+            strict_mode,
+        }
     }
 
     fn expect_next_token(&mut self, token: Token) {
@@ -27,63 +31,11 @@ impl Parser {
 
     fn expect_token_eq(&mut self, t: Token, token: Token) {
         if t != token {
-            self.error(&format!(
+            self.tokenizer.error(&format!(
                 "Expected token '{:#?}', but got '{:#?}'",
                 token, t
             ));
         }
-    }
-
-    fn error(&mut self, error_msg: &str) -> ! {
-        const RED: &str = "\x1b[91m";
-        const PURPLE: &str = "\x1b[95m";
-        const YELLOW: &str = "\x1b[93m";
-        const END: &str = "\x1b[0m";
-
-        let line = self.tokenizer.reader.line_number();
-        let prev = self
-            .tokenizer
-            .reader
-            .lines_with_line_numbers(line - 3, line - 1)
-            .iter()
-            .map(|(n, l)| format!("{}{:>4} |{} {}", PURPLE, n, END, l))
-            .collect::<Vec<String>>()
-            .join("\n");
-
-        let next = self
-            .tokenizer
-            .reader
-            .lines_with_line_numbers(line + 1, line + 3)
-            .iter()
-            .map(|(n, l)| format!("{}{:>4} |{} {}", PURPLE, n, END, l))
-            .collect::<Vec<String>>()
-            .join("\n");
-
-        let current = format!(
-            "{}{:>4} |{} {}",
-            PURPLE,
-            self.tokenizer.reader.line_number(),
-            END,
-            self.tokenizer.reader.current_line()
-        );
-
-        let start = self.tokenizer.last_tok_start;
-        let end = self.tokenizer.last_tok_end;
-
-        // annotation should have carets (^) under errored token
-        let annotation = format!(
-            "{:>4}   {}{}{}{}\n\t{}{}{}\n",
-            "",
-            " ".repeat(start),
-            YELLOW,
-            "^".repeat(end - start),
-            END,
-            RED,
-            error_msg,
-            END,
-        );
-
-        panic!("{}\n{}\n{}\n{}\n", prev, current, annotation, next);
     }
 
     fn parse_var_declarations(&mut self) -> Vec<VarDeclaration> {
@@ -183,7 +135,10 @@ impl Parser {
     fn statement_list(&mut self, end_tokens: &[Token]) -> Vec<Statement> {
         let mut statements: Vec<Statement> = vec![];
         let mut t = self.tokenizer.preview_next();
+        let mut need_semicolon = true;
         while !end_tokens.contains(&t) {
+            need_semicolon = true;
+
             match t {
                 Token::Let => {
                     self.tokenizer.get_next().unwrap(); // Consume
@@ -219,7 +174,11 @@ impl Parser {
                             else_statements,
                         ))
                     } else {
-                        self.error(&format!("Unexpected token {:?}", t));
+                        self.tokenizer.error(&format!("Unexpected token {:?}", t));
+                    }
+
+                    if !self.strict_mode {
+                        need_semicolon = false;
                     }
                 }
                 Token::While => {
@@ -230,6 +189,9 @@ impl Parser {
                     let while_statements = self.statement_list(&[Token::Od]);
                     statements.push(Statement::WhileStatement(relation, while_statements));
                     self.expect_next_token(Token::Od);
+                    if !self.strict_mode {
+                        need_semicolon = false;
+                    }
                 }
                 Token::RCurly => self.expect_next_token(Token::Period),
                 Token::Return => {
@@ -244,16 +206,20 @@ impl Parser {
                         statements.push(Statement::ReturnStatement(Some(self.expression())));
                     }
                 }
-                _ => self.error(&format!("Unexpcted token {:?}", t)),
+                _ => self.tokenizer.error(&format!("Unexpcted token {:?}", t)),
             }
             // if next token is semicolon, expect, else break
             if self.tokenizer.preview_next() == Token::Semicolon {
                 self.expect_next_token(Token::Semicolon);
             } else {
-                // If !end_tokens.contains(&t) then panic
                 t = self.tokenizer.preview_next();
                 if !end_tokens.contains(&t) {
-                    self.error("Multiple statements must be separated by a semicolon");
+                    if !need_semicolon {
+                        continue;
+                    }
+
+                    self.tokenizer
+                        .error("Multiple statements must be separated by a semicolon");
                 }
                 break;
             }
@@ -274,17 +240,23 @@ impl Parser {
             self.tokenizer.get_next().unwrap(); // Consume
 
             let identifier = self.tokenizer.get_identifier();
-            self.expect_next_token(Token::LParen);
 
-            // Get list of arguments
             let mut args: Vec<Expression> = vec![];
-            while self.tokenizer.preview_next() != Token::RParen {
-                if !args.is_empty() {
-                    self.expect_next_token(Token::Comma);
+
+            // Parse args, if any
+            let t = self.tokenizer.preview_next();
+            if t == Token::LParen {
+                self.tokenizer.get_next().unwrap(); // Consume
+
+                // Get list of arguments
+                while self.tokenizer.preview_next() != Token::RParen {
+                    if !args.is_empty() {
+                        self.expect_next_token(Token::Comma);
+                    }
+                    args.push(self.expression());
                 }
-                args.push(self.expression());
+                self.expect_next_token(Token::RParen);
             }
-            self.expect_next_token(Token::RParen);
 
             Expression::FunCall(identifier, args)
         } else if let Token::Identifier(ident) = t {
@@ -296,54 +268,66 @@ impl Parser {
 
             Expression::Term(Term::Number(num))
         } else {
-            self.error(&format!("Unexpected token {:?}", t));
+            self.tokenizer.error(&format!("Unexpected token {:?}", t));
         }
     }
 
     fn term(&mut self) -> Expression {
-        let left_term = self.factor();
+        let mut left_term = self.factor();
 
-        let t = self.tokenizer.preview_next();
-        if t == Token::Times {
+        let mut t = self.tokenizer.preview_next();
+        while t == Token::Times || t == Token::Divide {
             self.tokenizer.get_next().unwrap(); // Consume
-            Expression::Expression(
-                Box::new(left_term),
-                ExpressionToken::Times,
-                Box::new(self.term()),
-            )
-        } else if t == Token::Divide {
-            self.tokenizer.get_next().unwrap(); // Consume
-            Expression::Expression(
-                Box::new(left_term),
-                ExpressionToken::Divide,
-                Box::new(self.term()),
-            )
-        } else {
-            left_term
+            if t == Token::Times {
+                left_term = Expression::Expression(
+                    Box::new(left_term),
+                    ExpressionToken::Times,
+                    Box::new(self.term()),
+                );
+            } else if t == Token::Divide {
+                left_term = Expression::Expression(
+                    Box::new(left_term),
+                    ExpressionToken::Divide,
+                    Box::new(self.term()),
+                );
+            }
+            t = self.tokenizer.preview_next();
         }
+        left_term
     }
 
     fn expression(&mut self) -> Expression {
-        let left_term = self.term();
+        let mut left_term = self.term();
 
-        let t = self.tokenizer.preview_next();
-        if t == Token::Add {
+        let mut t = self.tokenizer.preview_next();
+        while matches!(t, Token::Add | Token::Subtract | Token::Number(_)) {
+            if let Token::Number(num) = t {
+                // If the next token is negative, then emit a subtract instead and rewind
+                t = Token::Subtract;
+
+                // Number of rewinds = length of number in base 10
+                let num_rewind = num.to_string().len();
+                self.tokenizer.reader.rewind_n(num_rewind as i32 - 1);
+            }
+
             self.tokenizer.get_next().unwrap(); // Consume
-            Expression::Expression(
-                Box::new(left_term),
-                ExpressionToken::Add,
-                Box::new(self.term()),
-            )
-        } else if t == Token::Subtract {
-            self.tokenizer.get_next().unwrap(); // Consume
-            Expression::Expression(
-                Box::new(left_term),
-                ExpressionToken::Subtract,
-                Box::new(self.term()),
-            )
-        } else {
-            left_term
+            if t == Token::Add {
+                left_term = Expression::Expression(
+                    Box::new(left_term),
+                    ExpressionToken::Add,
+                    Box::new(self.term()),
+                );
+            } else if t == Token::Subtract {
+                left_term = Expression::Expression(
+                    Box::new(left_term),
+                    ExpressionToken::Subtract,
+                    Box::new(self.term()),
+                );
+            }
+
+            t = self.tokenizer.preview_next();
         }
+        left_term
     }
 
     fn relation(&mut self) -> Relation {
@@ -356,7 +340,7 @@ impl Parser {
             Token::LessThanEqual => RelationToken::LessThanEqual,
             Token::GreaterThan => RelationToken::GreaterThan,
             Token::GreaterThanEqual => RelationToken::GreaterThanEqual,
-            t => self.error(&format!("Unexpected token {:?}", t)),
+            t => self.tokenizer.error(&format!("Unexpected token {:?}", t)),
         };
 
         let right_term = self.expression();

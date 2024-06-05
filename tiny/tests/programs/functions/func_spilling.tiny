@@ -13,11 +13,17 @@ var x;
     let g <- a + d;
 
     call OutputNum(a);
+    call OutputNewLine();
     call OutputNum(b);
+    call OutputNewLine();
     call OutputNum(c);
+    call OutputNewLine();
     call OutputNum(d);
+    call OutputNewLine();
     call OutputNum(e);
+    call OutputNewLine();
     call OutputNum(f);
+    call OutputNewLine();
     call OutputNum(g);
 };
 

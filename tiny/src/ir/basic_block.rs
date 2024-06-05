@@ -101,8 +101,18 @@ impl BasicBlock {
     }
 
     pub fn get_assignment_panic(&self, var: usize) -> usize {
+        let var_name = self
+            .manager
+            .borrow()
+            .ident_table
+            .get(&var)
+            .cloned()
+            .unwrap_or("unknown".to_string());
         self.get_assignment(var).unwrap_or_else(|| {
-            println!("WARN: variable {} accessed before assignment", var);
+            println!(
+                "WARN: variable {} ({}) accessed before assignment",
+                var_name, var
+            );
             1 // Constant 0
         })
     }
@@ -332,6 +342,7 @@ pub struct InstructionManager {
     pub instruction_counter: usize,
     block_counter: usize,
     enable_cse: bool,
+    ident_table: HashMap<usize, String>,
 }
 
 impl InstructionManager {
@@ -363,11 +374,12 @@ pub struct BlockManager {
 }
 
 impl BlockManager {
-    pub fn new(enable_cse: bool) -> BlockManager {
+    pub fn new(enable_cse: bool, ident_table: HashMap<usize, String>) -> BlockManager {
         let instr_manager = InstructionManager {
             instruction_counter: 0,
             block_counter: 0,
             enable_cse,
+            ident_table,
         };
         let instr_manager_ref = Rc::new(RefCell::new(instr_manager));
 

@@ -5,6 +5,7 @@ var a; {
     while x < 10 do
         if x == 2 then
             call OutputNum(x);
+            call OutputNewLine();
         fi;
         let x <- x + 1;
         let i <- i - 1;

@@ -88,10 +88,43 @@ OutputNum:
     LDP X29, X30, [SP], #16
     ret
 
+OutputNewLine:
+    // Save frame pointer, link register, and X0-X16
+    STP X29, X30, [SP, #-16]!
+    STP X0, X1, [SP, #-16]!
+    STP X2, X3, [SP, #-16]!
+    STP X4, X5, [SP, #-16]!
+    STP X6, X7, [SP, #-16]!
+    STP X8, X9, [SP, #-16]!
+    STP X10, X11, [SP, #-16]!
+    STP X12, X13, [SP, #-16]!
+    STP X14, X15, [SP, #-16]!
+    STR X16, [SP, #-16]!
+
+    // Call printf
+    ADRP    X0, output_newline@PAGE
+    ADD X0, X0, output_newline@PAGEOFF
+    BL  _printf
+
+    // Restore X0-X16, link register, and frame pointer
+    LDR X16, [SP], #16
+    LDP X14, X15, [SP], #16
+    LDP X12, X13, [SP], #16
+    LDP X10, X11, [SP], #16
+    LDP X8, X9, [SP], #16
+    LDP X6, X7, [SP], #16
+    LDP X4, X5, [SP], #16
+    LDP X2, X3, [SP], #16
+    LDP X0, X1, [SP], #16
+    LDP X29, X30, [SP], #16
+    ret
+
 .data
 .balign 4
 num:    .word 32
 .balign 4
 input_format:   .asciz "%u"
 .balign 4
-output_format:  .asciz "%d\n"
+output_format:  .asciz "%d"
+.balign 4
+output_newline: .asciz "\n"
