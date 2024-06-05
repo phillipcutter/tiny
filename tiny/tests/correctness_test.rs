@@ -43,21 +43,7 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
 
     graph.load_program(&ctx);
 
-    let res = graph.build();
-
-    // Write to file
-    // use std::fs::File;
-    // use std::io::Write;
-    // let mut graph_file = File::create("./test/graph.dot").unwrap();
-    // graph_file.write_all(res.as_bytes()).unwrap();
-
-    // let graph_filename = format!("./test/graph/{}.dot", filename);
-    // let path = std::path::Path::new(&graph_filename);
-    // let prefix = path.parent().unwrap();
-    // std::fs::create_dir_all(prefix).unwrap();
-
-    // let mut graph_test_output = File::create(&graph_filename).unwrap();
-    // graph_test_output.write_all(res.as_bytes()).unwrap();
+    graph.build();
 
     let REGISTERS = 5;
     let mut allocator = Allocator::new(REGISTERS);
