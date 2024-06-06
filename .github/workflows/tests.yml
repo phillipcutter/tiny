@@ -45,12 +45,8 @@ jobs:
         runs-on: ubuntu-latest
         strategy:
             matrix:
-                arch:
-                    - docker: amd64 # used by docker create --platform
-                    - docker: arm64
-                distro:
-                    - container: "ubuntu:jammy"
-                    - container: "ubuntu:focal"
+                arch: [amd64, arm64]
+                distro: ["ubuntu:jammy", "ubuntu:focal"]
 
         steps:
             - name: Set up QEMU
