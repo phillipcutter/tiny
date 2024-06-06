@@ -3,13 +3,12 @@
 
 //BLOCKS
 
-exit:
-    mov X0, #0		// Use 0 return code
-    BL _exit // Call C library function exit to cleanup
-// // Setup the parameters to exit the program
-// // and then call the kernel to do it.
-// 	mov     X16, #1		// System call number 1 terminates this program
-// 	svc     #0x80		// Call kernel to terminate the program
+main:
+    BL bb1
+
+tiny_exit:
+    mov X0, #0         // Use 0 return code
+    bl exit            // Call C library function exit to cleanup and flush buffers
 
 InputNum:
     // Save frame pointer, link register, and X0-X16
@@ -25,20 +24,16 @@ InputNum:
     STR X16, [SP, #-16]!
 
     // Call scanf
-    ADRP    X0, input_format@PAGE
-    ADD X0, X0, input_format@PAGEOFF
-    ADRP    X11, num@PAGE
-    ADD X11, X11, num@PAGEOFF
-    STR X11, [SP, #-16]!
-    BL _scanf
-    ADD SP, SP, #16
+    ldr X0, =input_format
+    ldr X1, =num
+    BL scanf
 
-    // Load the number from the stack
-    ADRP    X10, num@PAGE
-    ADD X10, X10, num@PAGEOFF
-    LDR X17, [X10]
-    AND X17, X17, #0xFFFFFFFF   // Clear the upper 32 bits of X17
-    SXTW X17, W17              // Sign extend the lower 32 bits to 64 bits
+    // Load the number from memory
+    ldr X10, =num
+    LDR W17, [X10]       // Load 32-bit value from memory into W17
+
+    // Sign-extend W17 to X17 to ensure it's correctly handled
+    SXTW X17, W17
 
     // Restore X0-X16, link register, and frame pointer
     LDR X16, [SP], #16
@@ -54,6 +49,7 @@ InputNum:
     ret
 
 OutputNum:
+debug:
     // Save frame pointer, link register, and X0-X16
     STP X29, X30, [SP, #-16]!
     STP X0, X1, [SP, #-16]!
@@ -67,13 +63,9 @@ OutputNum:
     STR X16, [SP, #-16]!
 
     // Load number into stack and call printf
-    STR X17, [SP, #-16]!
-    ADRP    X0, output_format@PAGE
-    ADD X0, X0, output_format@PAGEOFF
-    BL  _printf
-
-    // Decrement SP to remove the number from the stack
-    ADD SP, SP, #16
+    ldr X0, =output_format  // Format string
+    mov X1, X17             // Value to print
+    BL printf
 
     // Restore X0-X16, link register, and frame pointer
     LDR X16, [SP], #16
@@ -102,9 +94,8 @@ OutputNewLine:
     STR X16, [SP, #-16]!
 
     // Call printf
-    ADRP    X0, output_newline@PAGE
-    ADD X0, X0, output_newline@PAGEOFF
-    BL  _printf
+    ldr X0, =output_newline
+    BL  printf
 
     // Restore X0-X16, link register, and frame pointer
     LDR X16, [SP], #16

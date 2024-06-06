@@ -1,13 +1,27 @@
+#![allow(unused)]
+
 use std::{fs::File, io::Write, iter, path::Path, process::Command};
 
 use tiny::{
-    codegen::arm64::gen::GenContext,
+    codegen::{
+        arm64::gen::{ArmPlatform, GenContext},
+        bin_compile::{assemble, link},
+        detect::detect_platform,
+    },
     ir::{builder::IrBuilder, visualization::graph::Graph},
     parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
     register_allocation::allocator::Allocator,
 };
 
-use clap::{Parser as ClapParser, Subcommand};
+use clap::ValueEnum;
+use clap::{Arg, Parser as ClapParser, Subcommand};
+
+#[derive(ValueEnum, Clone, Debug)]
+enum TargetArchitecture {
+    Auto,
+    LinuxArm64,
+    AppleArm64,
+}
 
 #[derive(ClapParser, Debug, Clone)]
 #[command(author = "Phillip Cutter", version, about = "An optimizing compiler for the Tiny language", long_about = None, help_template="\
@@ -20,6 +34,10 @@ use clap::{Parser as ClapParser, Subcommand};
 struct Args {
     #[command(subcommand)]
     cmd: Commands,
+
+    /// Platform, defaults to auto-detection, or can choose from ""
+    #[arg(long, value_enum, default_value_t = TargetArchitecture::Auto, global = true)]
+    target: TargetArchitecture,
 
     /// Disable strict parsing mode (allows for negative numbers)
     #[arg(long, action, default_value_t = true, global = true)]
@@ -130,7 +148,14 @@ fn main() {
         }
     }
 
-    let mut gen = GenContext::new(alloc_result);
+    let arch = match args.target {
+        TargetArchitecture::Auto => detect_platform()
+            .expect("Failed to detect platform, only Apple/Linux arm64 is supported"),
+        TargetArchitecture::LinuxArm64 => ArmPlatform::Linux,
+        TargetArchitecture::AppleArm64 => ArmPlatform::Apple,
+    };
+
+    let mut gen = GenContext::new(&arch, alloc_result);
     let assembly_source = gen.gen(&ctx);
 
     let mut keep_asm = true;
@@ -156,19 +181,7 @@ fn main() {
 
         let object_filename = filename.clone() + ".o";
 
-        let assemble_result = Command::new("as")
-            .args(&["-arch", "arm64", "-o", &object_filename, &asm_filename])
-            .stdin(std::process::Stdio::inherit())
-            .stdout(std::process::Stdio::inherit())
-            .stderr(std::process::Stdio::inherit())
-            .output()
-            .expect("failed to compile asm");
-
-        // If compilation failed, print error
-        if !assemble_result.status.success() {
-            println!("Assembler failed, exiting...");
-            return;
-        }
+        assemble(&arch, &asm_filename, &object_filename);
 
         // Get output filename from struct or just strip .tiny from input filename
         let mut keep_binary = true;
@@ -186,42 +199,7 @@ fn main() {
                 .to_string()
         });
 
-        // Run xcrun -sdk macosx --show-sdk-path
-        let lib_path = String::from_utf8(
-            Command::new("xcrun")
-                .args(&["-sdk", "macosx", "--show-sdk-path"])
-                .output()
-                .expect("failed to get syslibroot")
-                .stdout,
-        )
-        .unwrap()
-        .strip_suffix("\n")
-        .unwrap()
-        .to_string();
-
-        let link_result = Command::new("ld")
-            .args(&[
-                "-o",
-                &binary_output,
-                &object_filename,
-                "-lSystem",
-                "-syslibroot",
-                &lib_path,
-                "-e",
-                "bb1",
-                "-arch",
-                "arm64",
-            ])
-            .stdin(std::process::Stdio::inherit())
-            .stdout(std::process::Stdio::inherit())
-            .stderr(std::process::Stdio::inherit())
-            .output()
-            .expect("failed to link");
-
-        if !link_result.status.success() {
-            println!("Linker failed, exiting...");
-            return;
-        }
+        link(&arch, &object_filename, &binary_output);
 
         if !keep_asm {
             std::fs::remove_file(&asm_filename).unwrap();

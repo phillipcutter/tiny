@@ -6,7 +6,11 @@ use std::{
 };
 
 use tiny::{
-    codegen::arm64::gen::GenContext,
+    codegen::{
+        arm64::gen::GenContext,
+        bin_compile::{assemble, link},
+        detect::{self, detect_platform},
+    },
     ir::{builder::IrBuilder, visualization::graph::Graph},
     parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
     register_allocation::allocator::Allocator,
@@ -59,7 +63,9 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
         }
     }
 
-    let mut gen = GenContext::new(allocation);
+    let arch = detect_platform().unwrap();
+
+    let mut gen = GenContext::new(&arch, allocation);
     let res = gen.gen(&ctx);
 
     // Get temporary directory
@@ -74,25 +80,17 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     let mut asm_output = File::create(asm_filename).unwrap();
     asm_output.write_all(res.as_bytes()).unwrap();
 
-    // Copy makefile to temp dir
-    let makefile = include_str!("Makefile");
-    let makefile_filename = format!("{}/Makefile", temp_dir.to_str().unwrap());
-    let mut makefile_output = File::create(makefile_filename).unwrap();
-    makefile_output.write_all(makefile.as_bytes()).unwrap();
-
-    // Cd into test and run `make` to compile the asm
-    let res = Command::new("make")
-        .current_dir(&temp_dir)
-        .stderr(std::process::Stdio::inherit())
-        .output()
-        .expect("failed to compile asm");
-
-    // If compilation failed, print error
-    assert_eq!(res.status.success(), true);
-    if !res.status.success() {
-        println!("Compilation failed");
-        return;
-    }
+    // Compile the assembly file
+    assemble(
+        &arch,
+        &format!("{}/out.s", temp_dir.to_str().unwrap()),
+        &format!("{}/out.o", temp_dir.to_str().unwrap()),
+    );
+    link(
+        &arch,
+        &format!("{}/out.o", temp_dir.to_str().unwrap()),
+        &format!("{}/out", temp_dir.to_str().unwrap()),
+    );
 
     println!("\nRunning compiled binary...");
 

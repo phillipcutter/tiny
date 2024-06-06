@@ -12,7 +12,8 @@ use crate::{
     register_allocation::allocator::{Allocation, AllocationGroup},
 };
 
-const BASE_ASM: &str = include_str!("base.s");
+const BASE_APPLE_ASM: &str = include_str!("apple_base.s");
+const BASE_LINUX_ASM: &str = include_str!("linux_base.s");
 
 const SAVE_REGISTERS_ASM: &str = "\
     // Save frame pointer, link register, and X0-X16
@@ -44,7 +45,15 @@ const RESTORE_REGISTERS_ASM: &str = "\
     LDP X29, X30, [SP], #16
     ";
 
+#[derive(Debug, Clone)]
+pub enum ArmPlatform {
+    Apple,
+    Linux,
+}
+
 pub struct GenContext {
+    platform: ArmPlatform,
+
     instr_blocks: HashMap<usize, Vec<String>>,
     allocation: AllocationGroup,
 
@@ -62,8 +71,9 @@ pub struct GenContext {
 }
 
 impl GenContext {
-    pub fn new(allocation: AllocationGroup) -> GenContext {
+    pub fn new(platform: &ArmPlatform, allocation: AllocationGroup) -> GenContext {
         GenContext {
+            platform: platform.clone(),
             instr_blocks: HashMap::new(),
             allocation,
             block_map: HashMap::new(),
@@ -151,7 +161,7 @@ impl GenContext {
         if stack_size > 0 {
             last_instrs.push(format!("ADD sp, sp, #{stack_size} // restore stack"));
         }
-        last_instrs.push("BL exit".into());
+        last_instrs.push("BL tiny_exit".into());
         self.get_instr_block_mut(*last_block).extend(last_instrs);
 
         let mut instr_blocks = Vec::from_iter(self.instr_blocks.iter());
@@ -164,7 +174,10 @@ impl GenContext {
         }
 
         // Replace base assembly with generated assembly
-        let mut asm = BASE_ASM.to_string();
+        let mut asm = match self.platform {
+            ArmPlatform::Apple => BASE_APPLE_ASM.to_string(),
+            ArmPlatform::Linux => BASE_LINUX_ASM.to_string(),
+        };
         asm = asm.replace("//BLOCKS", &generated_asm);
         asm
     }
