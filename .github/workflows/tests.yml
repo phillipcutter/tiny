@@ -1,4 +1,4 @@
-name: Linux ARM64
+name: Arm64 Rust Tests
 
 on:
     push:
@@ -10,7 +10,7 @@ env:
     CARGO_TERM_COLOR: always
 
 jobs:
-    build:
+    apple_test:
         runs-on: macos-latest
 
         steps:
@@ -19,7 +19,7 @@ jobs:
               run: cargo build --verbose
             - name: Run tests
               run: cargo test --verbose
-    test:
+    linux_test:
         runs-on: ubuntu-latest
         steps:
             - name: Set up QEMU
@@ -31,8 +31,8 @@ jobs:
               run: |
                   docker run \
                     --rm \
-                    -v $(pwd):/${{ github.workspace }} \
+                    -v ${{ github.workspace }}:${{ github.workspace }} \
                     -w ${{ github.workspace }} \
                     --platform linux/arm64 \
                     rust:latest \
-                    cargo test
+                    ls -la && cargo test
