@@ -43,8 +43,8 @@ struct Args {
     #[arg(long, action, default_value_t = true, global = true)]
     disable_strict: bool,
 
-    /// Perform common enable subexpression elimination (NOTE POSSIBLY NOT WORKING)
-    #[arg(long, action, default_value_t = true, global = true)]
+    /// Perform common enable subexpression elimination
+    #[arg(long, action, default_value_t = false, global = true)]
     disable_cse: bool,
 
     /// Number of registers allowed, min of 3, max of 32
