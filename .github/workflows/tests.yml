@@ -28,9 +28,9 @@ jobs:
               with:
                   platforms: all
 
-            - name: pwd and ls of github workspace
-              run: |
-                  pwd && ls -la && echo "github.workspace: ${{ github.workspace }}"
+            # - name: pwd and ls of github workspace
+            #   run: |
+            #       pwd && ls -la && echo "github.workspace: ${{ github.workspace }}"
 
             - name: Run in Docker
               run: |
@@ -40,26 +40,26 @@ jobs:
                     -w ${{ github.workspace }} \
                     --platform linux/arm64 \
                     rust:latest \
-                    pwd && ls -la && cargo test
-    package:
-        runs-on: ubuntu-latest
-        strategy:
-            matrix:
-                arch: [amd64, arm64]
-                distro: ["ubuntu:jammy", "ubuntu:focal"]
+                    cargo test
+    # package:
+    #     runs-on: ubuntu-latest
+    #     strategy:
+    #         matrix:
+    #             arch: [amd64, arm64]
+    #             distro: ["ubuntu:jammy", "ubuntu:focal"]
 
-        steps:
-            - name: Set up QEMU
-              uses: docker/setup-qemu-action@v1
-              with:
-                  platforms: ${{ matrix.arch }}
+    #     steps:
+    #         - name: Set up QEMU
+    #           uses: docker/setup-qemu-action@v1
+    #           with:
+    #               platforms: ${{ matrix.arch }}
 
-            - name: Run in Docker
-              run: |
-                  docker run \
-                  --rm \
-                  -v $(pwd):/${{ github.workspace }} \
-                  -w ${{ github.workspace }} \
-                  --platform linux/${{ matrix.arch }} \
-                  ${{ matrix.distro }} \
-                  uname -a
+    #         - name: Run in Docker
+    #           run: |
+    #               docker run \
+    #               --rm \
+    #               -v $(pwd):/${{ github.workspace }} \
+    #               -w ${{ github.workspace }} \
+    #               --platform linux/${{ matrix.arch }} \
+    #               ${{ matrix.distro }} \
+    #               uname -a
