@@ -27,6 +27,10 @@ jobs:
               with:
                   platforms: arm64
 
+            - name: pwd and ls of github workspace
+              run: |
+                  pwd && ls -la && echo "github.workspace: ${{ github.workspace }}"
+
             - name: Run in Docker
               run: |
                   docker run \
@@ -35,4 +39,4 @@ jobs:
                     -w ${{ github.workspace }} \
                     --platform linux/arm64 \
                     rust:latest \
-                    ls -la && cargo test
+                    pwd && ls -la && cargo test
