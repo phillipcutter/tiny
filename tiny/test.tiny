@@ -1,9 +1,0 @@
-main
-var a,b,c,d,e; {
-    let a <- call InputNum();
-    let b <- a + 1;
-    let c <- a + 1;
-    call OutputNum(a);
-    call OutputNum(b);
-    call OutputNum(c);
-}.
