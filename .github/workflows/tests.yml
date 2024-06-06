@@ -41,29 +41,29 @@ jobs:
                     --platform linux/arm64 \
                     rust:latest \
                     pwd && ls -la && cargo test
-                    package:
-                        runs-on: ubuntu-latest
-                        strategy:
-                          matrix:
-                            arch:
-                              - docker: amd64  # used by docker create --platform
-                              - docker: arm64
-                            distro:
-                              - container: "ubuntu:jammy"
-                              - container: "ubuntu:focal"
-                    
-                        steps:
-                          - name: Set up QEMU
-                            uses: docker/setup-qemu-action@v1
-                            with:
-                              platforms: ${{ matrix.arch }}
-                    
-                          - name: Run in Docker
-                            run: |
-                              docker run \
-                                --rm \
-                                -v $(pwd):/${{ github.workspace }} \
-                                -w ${{ github.workspace }} \
-                                --platform linux/${{ matrix.arch }} \
-                                ${{ matrix.distro }} \
-                                uname -a
+    package:
+        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+            arch:
+                - docker: amd64  # used by docker create --platform
+                - docker: arm64
+            distro:
+                - container: "ubuntu:jammy"
+                - container: "ubuntu:focal"
+    
+        steps:
+            - name: Set up QEMU
+            uses: docker/setup-qemu-action@v1
+            with:
+                platforms: ${{ matrix.arch }}
+    
+            - name: Run in Docker
+            run: |
+                docker run \
+                --rm \
+                -v $(pwd):/${{ github.workspace }} \
+                -w ${{ github.workspace }} \
+                --platform linux/${{ matrix.arch }} \
+                ${{ matrix.distro }} \
+                uname -a
