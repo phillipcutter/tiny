@@ -31,6 +31,8 @@ fn uname_m() -> String {
 /// Otherwise if uname is "Linux" and uname -m is "aarch64", then Linux
 /// Otherwise, panic
 pub fn detect_platform() -> Option<ArmPlatform> {
+    dbg!(uname());
+    dbg!(uname_m());
     match uname().as_str() {
         "Darwin" => {
             if uname_m().as_str() == "arm64" {

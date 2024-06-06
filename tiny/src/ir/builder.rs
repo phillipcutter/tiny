@@ -99,7 +99,6 @@ impl IrBuilder {
                         param_results.push(arg_res);
                     }
 
-                    dbg!(&param_results);
                     for (i, res) in param_results.iter().enumerate() {
                         block.add_instruction(IR::SetParam(i, *res));
                     }
