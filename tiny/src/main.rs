@@ -35,7 +35,7 @@ struct Args {
     #[command(subcommand)]
     cmd: Commands,
 
-    /// Platform, defaults to auto-detection, or can choose from ""
+    /// Platform to generate assembly for
     #[arg(long, value_enum, default_value_t = TargetArchitecture::Auto, global = true)]
     target: TargetArchitecture,
 

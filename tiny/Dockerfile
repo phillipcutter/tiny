@@ -11,4 +11,6 @@ COPY . .
 RUN cargo build
 
 # Command to run the tests (optional if you want to run tests by default)
-CMD ["cargo", "test"]
+ENTRYPOINT ["cargo", "run", "--"]
+
+
