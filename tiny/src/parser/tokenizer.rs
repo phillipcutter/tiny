@@ -222,7 +222,7 @@ impl Tokenizer {
                 '+' => Ok(Token::Add),
                 '-' => {
                     c = self.reader.next_char();
-                    if c.is_numeric() {
+                    if !self.strict_mode && c.is_numeric() {
                         self.reader.rewind_n(2);
                         Ok(self.match_number())
                     } else {
