@@ -1,7 +1,7 @@
 main
 var a;
 
-void function getNum();
+function getNum();
 var b;
 {
     let b <- call InputNum();

@@ -1,6 +1,6 @@
 use std::fmt;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum IR {
     Empty,
     Const(i32),
@@ -32,6 +32,43 @@ pub enum IR {
     Read,
     Write(usize),
     WriteNL,
+}
+
+impl PartialEq for IR {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (IR::Empty, IR::Empty) => true,
+            (IR::Const(a), IR::Const(b)) => a == b,
+            (IR::Add(a, b), IR::Add(c, d)) => {
+                // Commutative
+                (a == c && b == d) || (a == d && b == c)
+            }
+            (IR::Sub(a, b), IR::Sub(c, d)) => a == c && b == d,
+            (IR::Mul(a, b), IR::Mul(c, d)) => {
+                // Commutative
+                (a == c && b == d) || (a == d && b == c)
+            }
+            (IR::Div(a, b), IR::Div(c, d)) => a == c && b == d,
+            (IR::Cmp(a, b), IR::Cmp(c, d)) => a == c && b == d,
+            (IR::Phi(a, b), IR::Phi(c, d)) => a == c && b == d,
+            (IR::End, IR::End) => true,
+            (IR::Bra(a), IR::Bra(b)) => a == b,
+            (IR::Bne(a, b), IR::Bne(c, d)) => a == c && b == d,
+            (IR::Beq(a, b), IR::Beq(c, d)) => a == c && b == d,
+            (IR::Ble(a, b), IR::Ble(c, d)) => a == c && b == d,
+            (IR::Blt(a, b), IR::Blt(c, d)) => a == c && b == d,
+            (IR::Bge(a, b), IR::Bge(c, d)) => a == c && b == d,
+            (IR::Bgt(a, b), IR::Bgt(c, d)) => a == c && b == d,
+            (IR::Jsr(a), IR::Jsr(b)) => a == b,
+            (IR::Ret(a), IR::Ret(b)) => a == b,
+            (IR::GetParam(a), IR::GetParam(b)) => a == b,
+            (IR::SetParam(a, b), IR::SetParam(c, d)) => a == c && b == d,
+            (IR::Read, IR::Read) => true,
+            (IR::Write(a), IR::Write(b)) => a == b,
+            (IR::WriteNL, IR::WriteNL) => true,
+            _ => false,
+        }
+    }
 }
 
 impl IR {

@@ -1,7 +1,6 @@
 use super::node::{Expression, FunctionDeclaration, MainFunc, ReturnType, Statement};
 
 pub fn verify_program(program: &MainFunc) {
-    dbg!(program);
     // Verify functions return a value if not void, otherwise no return vals
     for func in &program.functions {
         if func.builtin {
@@ -81,7 +80,6 @@ fn verify_return_in_stmts(program: &MainFunc, stmts: &Vec<Statement>, func: &Fun
                     );
                 } else if expr.is_none() && !matches!(return_type, ReturnType::Void) {
                     // Verify that return type is Void
-                    dbg!(stmt);
                     panic!(
                         "Function {} returned nothing, but expected a value",
                         program
