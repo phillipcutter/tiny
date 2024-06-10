@@ -1,0 +1,25 @@
+main
+var seed;
+
+function mod(x,y); {
+    if y == 0 then
+        return x;
+    fi;
+    while x < 0 do
+        let x <- x + y;
+    od;
+    while x >= y do
+        let x <- x - y;
+    od;
+    return x;
+};
+
+function random(seed); {
+    let seed <- call mod(16807*seed, 2147483647);
+    return seed;
+};
+
+{
+    let seed <- call InputNum();
+    call OutputNum(call random(seed));
+}.

@@ -231,4 +231,5 @@ func_tests! {
     test_fib3 fibonacci: ("2", "1"),
     test_fib4 fibonacci: ("3", "2"),
     test_fib5 fibonacci: ("8", "21"),
+    test_random random: ("4", "67228"),
 }

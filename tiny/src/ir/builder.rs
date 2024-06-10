@@ -160,6 +160,11 @@ impl IrBuilder {
 
         let mut func_block_managers = vec![];
         for func in main.functions.iter() {
+            if func.builtin {
+                // Don't emit code for built-in functions
+                continue;
+            }
+
             let manager = self.build_manager_for_stmts(&func.statements, Some(&func));
 
             func_block_managers.push((func.name, manager));

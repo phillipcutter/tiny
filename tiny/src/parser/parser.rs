@@ -9,6 +9,7 @@ use super::token::ExpressionToken;
 use super::token::RelationToken;
 use super::token::Token;
 use super::tokenizer::Tokenizer;
+use super::verify::verify_program;
 use crate::parser::node::Statement;
 
 pub struct Parser {
@@ -101,11 +102,17 @@ impl Parser {
             self.expect_next_token(Token::LCurly);
             let mut body_statements = self.statement_list(&[Token::RCurly]);
 
-            // If the last statement is not a return statement, add a return statement
-            if let Some(last) = body_statements.last() {
-                if !matches!(last, Statement::ReturnStatement(_)) {
-                    body_statements.push(Statement::ReturnStatement(None));
+            // If the main block doesn't have a return statement, add one
+            let mut has_return = false;
+            for statement in &body_statements {
+                if let Statement::ReturnStatement(_) = statement {
+                    has_return = true;
+                    break;
                 }
+            }
+
+            if !has_return {
+                body_statements.push(Statement::ReturnStatement(None));
             }
 
             self.expect_next_token(Token::RCurly);
@@ -117,6 +124,7 @@ impl Parser {
                 args,
                 variables: func_vars,
                 statements: body_statements,
+                builtin: false,
             });
         }
 
@@ -125,11 +133,23 @@ impl Parser {
 
         let statements = self.statement_list(&[Token::RCurly]);
 
-        MainFunc {
+        let mut main = MainFunc {
             global_vars: vars,
             functions,
             statements,
-        }
+            ident_to_var: self
+                .tokenizer
+                .ident_table
+                .iter()
+                .map(|(k, v)| (v.clone(), k.clone()))
+                .collect(),
+        };
+
+        main.add_builtin_funcs();
+
+        verify_program(&main);
+
+        main
     }
 
     fn statement_list(&mut self, end_tokens: &[Token]) -> Vec<Statement> {

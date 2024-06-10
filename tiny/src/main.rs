@@ -1,6 +1,6 @@
 #![allow(unused)]
 
-use std::{fs::File, io::Write, iter, path::Path, process::Command};
+use std::{fs::File, io::Write, iter, path::Path, process::Command, time::Instant};
 
 use tiny::{
     codegen::{
@@ -101,6 +101,9 @@ enum Commands {
 fn main() {
     let args = Args::parse();
 
+    let start = Instant::now();
+    let global_start = start;
+
     let filename = match &args.cmd {
         Commands::Run { filename, .. } => filename.clone(),
         Commands::Build { filename, .. } => filename.clone(),
@@ -115,16 +118,25 @@ fn main() {
         tokenizer = parser.tokenizer;
     }
 
+    println!("Finished reading and parsing in {:?}", start.elapsed());
+    let start = Instant::now();
+
     let mut builder = IrBuilder::new(!args.disable_cse, tokenizer.ident_table.clone());
 
     let ctx = builder.build_program_context(main);
 
+    println!("Finished building IR in {:?}", start.elapsed());
+
     if let Some(graph_filename) = args.graph {
+        let start = Instant::now();
+
         let mut graph = Graph::new(args.enable_dom_labels, Some(tokenizer));
 
         graph.load_program(&ctx);
 
         let res = graph.build();
+
+        println!("Finished building graph in {:?}", start.elapsed());
 
         // Write to file
         use std::fs::File;
@@ -134,8 +146,9 @@ fn main() {
 
         println!("Graph written to {}", &graph_filename);
     }
+    let start = Instant::now();
 
-    println!("Allocating to {} registers...", args.num_registers);
+    println!("\nAllocating to {} registers...", args.num_registers);
 
     let mut allocator = Allocator::new(args.num_registers as usize);
 
@@ -148,6 +161,9 @@ fn main() {
         }
     }
 
+    println!("Finished allocating registers in {:?}", start.elapsed());
+    let start = Instant::now();
+
     let arch = match args.target {
         TargetArchitecture::Auto => detect_platform()
             .expect("Failed to detect platform, only Apple/Linux arm64 is supported"),
@@ -157,6 +173,9 @@ fn main() {
 
     let mut gen = GenContext::new(&arch, alloc_result);
     let assembly_source = gen.gen(&ctx);
+
+    println!("Finished generating assembly in {:?}", start.elapsed());
+    let start = Instant::now();
 
     let mut keep_asm = true;
     let asm_filename = match &args.cmd {
@@ -211,7 +230,13 @@ fn main() {
             return;
         }
 
-        println!("\nRunning compiled binary...");
+        println!("Finished assembling & linking in {:?}", start.elapsed());
+        let start = Instant::now();
+
+        println!(
+            "\nRunning compiled binary (build took {:?}):",
+            global_start.elapsed()
+        );
 
         let call_binary_output_path = std::env::current_dir().unwrap().join(&binary_output);
 
