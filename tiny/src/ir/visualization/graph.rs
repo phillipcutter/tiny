@@ -109,7 +109,12 @@ impl Graph {
                 return;
             }
             self.edges.push(format!(
-                "\t{prefix}bb{block_num}:s -> {prefix}bb{next_block_num}:n [color=red, label=\"branch\"];",
+                "\t{prefix}bb{block_num}:s -> {prefix}bb{next_block_num}:n {label};",
+                label = if block.fall_through.is_some() {
+                    "[color=red, label=\"branch\"]"
+                } else {
+                    "[color=red, label=\"branch\"]"
+                },
                 block_num = block.block_id,
                 next_block_num = branch.borrow().block_id
             ));
@@ -134,7 +139,7 @@ impl Graph {
                 label = if block.branch.is_some() {
                     "[color=green, label=\"fall-through\"]"
                 } else {
-                    ""
+                    "[color=green, label=\"fall-through\"]"
                 }
             ));
             self.edges_added
