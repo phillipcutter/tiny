@@ -2,26 +2,25 @@ use std::{
     fs::File,
     io::Write,
     process::{Command, Stdio},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::atomic::{AtomicUsize, Ordering},
 };
-
 use tiny::{
     codegen::{
         arm64::gen::GenContext,
         bin_compile::{assemble, link},
-        detect::{self, detect_platform},
+        detect::detect_platform,
     },
     ir::{builder::IrBuilder, visualization::graph::Graph},
     parser::{file_reader::FileReader, parser::Parser, tokenizer::Tokenizer},
     register_allocation::allocator::Allocator,
 };
 
-fn pseudo_random() -> String {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .subsec_nanos()
-        .to_string()
+static TEST_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+fn get_test_folder_name() -> String {
+    TEST_COUNT.fetch_add(1, Ordering::SeqCst);
+
+    format!("test_{}", TEST_COUNT.load(Ordering::SeqCst))
 }
 
 static PRINT_DOM_LABELS: bool = false;
@@ -72,7 +71,9 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     let mut temp_dir = std::env::temp_dir();
 
     // Add random new directory, and create path
-    temp_dir.push("tiny_compiler__".to_string() + &pseudo_random());
+    temp_dir.push("tiny_compiler__".to_string() + &get_test_folder_name());
+    // Delete the directory if it already exists
+    std::fs::remove_dir_all(&temp_dir).unwrap_or(());
     std::fs::create_dir_all(&temp_dir).unwrap();
 
     // Write to file
@@ -154,6 +155,21 @@ macro_rules! msof_tests {
 
 const MANDELBROT_OUTPUT: &str = include_str!("./mandelbrot_output.txt");
 
+macro_rules! func_tests {
+    ($($name:ident $filename:ident: $value:expr,)*) => {
+    $(
+        #[test]
+        fn $name() {
+            let (input, expected) = $value;
+
+            // Do compilation
+            test_prog_with_input(include_str!(concat!("programs/functions/", stringify!($filename), ".tiny")), input, expected);
+
+        }
+    )*
+    }
+}
+
 msof_tests! {
     test_msof_nested_if_while: ("nested_if_while.tny", "9\n6\n", "100"),
     test_msof_commutative_add_constant_prop: ("commutative_add_constant_prop.tny", "3", "5"),
@@ -184,21 +200,9 @@ msof_tests! {
     test_msof_while: ("while.ty", "", "10"),
     test_msof_while_2x: ("while_2x.ty", "", "11"),
     test_msof_while_if: ("while_if.ty", "", "10"),
-}
-
-macro_rules! func_tests {
-    ($($name:ident $filename:ident: $value:expr,)*) => {
-    $(
-        #[test]
-        fn $name() {
-            let (input, expected) = $value;
-
-            // Do compilation
-            test_prog_with_input(include_str!(concat!("programs/functions/", stringify!($filename), ".tiny")), input, expected);
-
-        }
-    )*
-    }
+    test_func_2x: ("func_2x.ty", "", "2\n"),
+    test_inputcse: ("inputcse.tiny", "5", "500202"),
+    test_uninitialized: ("uninitialized.tiny", "", "00"),
 }
 
 main_tests! {
