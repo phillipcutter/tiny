@@ -49,7 +49,7 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
 
     graph.build();
 
-    let REGISTERS = 5;
+    let REGISTERS = 3;
     let mut allocator = Allocator::new(REGISTERS);
     let allocation = allocator.allocate(&ctx);
 
@@ -232,4 +232,5 @@ func_tests! {
     test_fib4 fibonacci: ("3", "2"),
     test_fib5 fibonacci: ("8", "21"),
     test_random random: ("4", "67228"),
+    test_simple_if_with_func simple_if_with_func: ("3\n4", "11\n"),
 }

@@ -66,6 +66,7 @@ pub struct GenContext {
     stack_map: HashMap<usize, usize>,
 
     current_func_depth: usize,
+    call_arg_depth: usize,
     getpar_count: usize,
     current_stack_offset: usize,
 }
@@ -81,6 +82,7 @@ impl GenContext {
             join_want_list: HashMap::new(),
             stack_map: HashMap::new(),
             current_func_depth: 0,
+            call_arg_depth: 0,
             getpar_count: 0,
             current_stack_offset: 0,
         }
@@ -405,8 +407,18 @@ impl GenContext {
             IR::WriteNL => vec![format!("BL OutputNewLine")],
             // User-defined functions
             IR::Jsr(func) => {
-                let mut instrs = vec![format!("BL func{}_bb1", func)];
-                if (!no_result_reg) {
+                let mut instrs = vec![];
+
+                // If func has any params, subtract from SP for callee to process them
+                if self.call_arg_depth > 0 {
+                    instrs.push(format!(
+                        "SUB SP, SP, #{} // Make space for params",
+                        self.call_arg_depth * 16
+                    ));
+                }
+
+                instrs.push(format!("BL func{}_bb1", func));
+                if !no_result_reg {
                     instrs.push(format!("MOV X{target_reg}, X17"));
                 }
                 instrs
@@ -446,10 +458,16 @@ impl GenContext {
                 )]
             }
             IR::SetParam(idx, val) => {
+                if *idx == 0 {
+                    self.call_arg_depth = 0;
+                }
+                self.call_arg_depth += 1;
+
                 let (mut instrs, val) = self.get_val_in_reg(func, target, *val, Some(17)); // TODO: This should be allocated by register allocator
                 instrs.extend(vec![
-                    "SUB SP, SP, #16".to_string(),
-                    format!("STR {}, [SP]", val),
+                    format!("// Set param{} with val {}", idx, val),
+                    // "SUB SP, SP, #16".to_string(),
+                    format!("STR {}, [SP, {}]", val, -16 * ((*idx as i32) + 1)),
                 ]);
                 instrs
             }

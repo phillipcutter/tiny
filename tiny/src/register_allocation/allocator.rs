@@ -98,8 +98,7 @@ impl Allocator {
         // While any node has more edges than there are registers, spill
         while self
             .allocation_graph
-            .graph
-            .edges
+            .instr_live_set
             .values()
             .map(|v| v.len())
             .max()
@@ -109,7 +108,12 @@ impl Allocator {
             self.spill_value(&mut spilled);
         }
 
-        let valid_coloring = self.color_graph(&mut assignments);
+        let mut valid_coloring = self.color_graph(&mut assignments);
+
+        while !valid_coloring {
+            self.spill_value(&mut spilled);
+            valid_coloring = self.color_graph(&mut assignments);
+        }
 
         if !valid_coloring {
             panic!(

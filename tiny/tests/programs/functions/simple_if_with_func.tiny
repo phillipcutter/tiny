@@ -1,0 +1,21 @@
+main
+var a, b;
+
+function add(x, y);
+{
+    return x + y;
+};
+
+{
+    let a <- call InputNum();
+    let b <- call InputNum();
+
+    if a < b then
+        let a <- a + b;
+    else
+        let b <- a + b;
+    fi;
+
+    call OutputNum(call add(a, b));
+    call OutputNewLine();
+}.

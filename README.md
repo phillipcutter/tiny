@@ -98,7 +98,7 @@ Currently the Tiny compiler has the following features:
 -   Optional IR graph generation in DOT graph language
     -   Generated using `--dot graph_file.dot` CLI flag
 -   Register allocation and spilling for an arbitrary number of available registers
-    -   This works for most programs with as few as 3 registers, but uses 5 by default
+    -   This works for all tested programs with as few as 3 registers, but uses 5 by default
     -   The algorithm does not optimize for value moves (across basic block boundaries) or how frequently a value is used within a program when spilling
     -   This is performed via graph coloring and spilling values to the stack, and coalescing is automatically performed due to the SSA IR architecture
 -   Assembly source code generation for Apple and Linux ARM64 CPU architectures
