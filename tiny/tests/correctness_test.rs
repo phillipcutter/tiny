@@ -4,6 +4,7 @@ use std::{
     process::{Command, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
 };
+use std::sync::{Arc, Mutex};
 use tiny::{
     codegen::{
         arm64::gen::GenContext,
@@ -15,13 +16,16 @@ use tiny::{
     register_allocation::allocator::Allocator,
 };
 
+
 static TEST_COUNT: AtomicUsize = AtomicUsize::new(0);
+static LOCK: once_cell::sync::Lazy<Arc<Mutex<()>>> = once_cell::sync::Lazy::new(|| Arc::new(Mutex::new(())));
 
 fn get_test_folder_name() -> String {
-    TEST_COUNT.fetch_add(1, Ordering::SeqCst);
+    let _lock = LOCK.lock().unwrap(); // Acquire the lock
 
-    format!("test_{}", TEST_COUNT.load(Ordering::SeqCst))
-}
+    let count = TEST_COUNT.fetch_add(1, Ordering::SeqCst);
+
+    format!("test_{}", count)}
 
 static PRINT_DOM_LABELS: bool = false;
 static COMPILER_CSE: bool = true;
@@ -71,9 +75,10 @@ fn test_prog_with_input(program: &str, input: &str, expected_output: &str) {
     let mut temp_dir = std::env::temp_dir();
 
     // Add random new directory, and create path
-    temp_dir.push("tiny_compiler__".to_string() + &get_test_folder_name());
+    let folder_name = get_test_folder_name();
+    temp_dir.push("tiny_compiler__".to_string() + &folder_name);
     // Delete the directory if it already exists
-    std::fs::remove_dir_all(&temp_dir).unwrap_or(());
+    std::fs::remove_dir_all(&temp_dir).unwrap_or_default();
     std::fs::create_dir_all(&temp_dir).unwrap();
 
     // Write to file

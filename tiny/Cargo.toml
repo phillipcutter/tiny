@@ -11,3 +11,4 @@ authors = ["Phillip Cutter <phillipbcutter@gmail.com>"]
 [dependencies]
 clap = { version = "4.5.4", features = ["derive"] }
 ctrlc = "3.4.4"
+once_cell = "1.19.0"
