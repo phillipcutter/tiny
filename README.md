@@ -6,7 +6,7 @@ Within this repository are three directories: `tiny`, `warmup1`, and `warmup2`. 
 
 ## Tiny Compiler
 
-The Tiny compiler, implemented as CS142b's main project, is a simple SSA (Single Static Assignment) optimizing compiler with support for graph generation, register allocation, register spilling, and arm64 assembly code generation. Here's an example of a simple use for this program:
+The Tiny compiler, implemented as CS142b's main project, is a simple SSA (Single Static Assignment) optimizing compiler with support for graph generation, register allocation, register spilling, and arm64 (macos and linux) assembly code generation. Here's an example of a simple use for this program:
 
 ```
 main
@@ -90,43 +90,43 @@ Options:
 
 Currently the Tiny compiler has the following features:
 
--   Tokenizer and parser to generate an abstract syntax tree
-    -   Simple verification rules to ensure program is semantically correct
-    -   Negative numbers are supported when using the `--disable-strict` CLI flag
--   IR (internal representation) generation of SSA instructions for optimizations
-    -   This step automatically performs common subexpression elimination (including commutative operations) and copy propagation
--   Optional IR graph generation in DOT graph language
-    -   Generated using `--dot graph_file.dot` CLI flag
--   Register allocation and spilling for an arbitrary number of available registers
-    -   This works for all tested programs with as few as 3 registers, but uses 5 by default
-    -   The algorithm does not optimize for value moves (across basic block boundaries) or how frequently a value is used within a program when spilling
-    -   This is performed via graph coloring and spilling values to the stack, and coalescing is automatically performed due to the SSA IR architecture
--   Assembly source code generation for Apple and Linux ARM64 CPU architectures
-    -   The CLI and tests will automatically build and run Tiny programs end-to-end in order to test the expected output for given inputs
+- Tokenizer and parser to generate an abstract syntax tree
+  - Simple verification rules to ensure program is semantically correct
+  - Negative numbers are supported when using the `--disable-strict` CLI flag
+- IR (internal representation) generation of SSA instructions for optimizations
+  - This step automatically performs common subexpression elimination (including commutative operations) and copy propagation
+- Optional IR graph generation in DOT graph language
+  - Generated using `--dot graph_file.dot` CLI flag
+- Register allocation and spilling for an arbitrary number of available registers
+  - This works for all tested programs with as few as 3 registers, but uses 5 by default
+  - The algorithm does not optimize for value moves (across basic block boundaries) or how frequently a value is used within a program when spilling
+  - This is performed via graph coloring and spilling values to the stack, and coalescing is automatically performed due to the SSA IR architecture
+- Assembly source code generation for Apple and Linux ARM64 CPU architectures
+  - The CLI and tests will automatically build and run Tiny programs end-to-end in order to test the expected output for given inputs
 
 ### Future Improvements
 
 This is a non-exhaustive list of improvements to be made or features to be added, that I would like to address, but have not yet:
 
--   **Language Grammar & Parser**
-    -   Support for comments with `//` or `#` syntax
-    -   Support for string literals for enhanced IO
-    -   More conventional function definitions, ex: `def my_func(int a) -> int { ... }`
-    -   Improved error messages with line numbers for program verification
--   **Language Runtime**
-    -   Support for more types, such as strings, bools, floats, and arrays
-    -   Support for more built-ins: `OutputString`, `ReadFile`, etc.
-    -   Support for importing other Tiny source code files
-    -   Support for linking against other language to leverage libraries
-        -   For example, adding FFI for the C, Rust, or C languages would allow Tiny to leverage those languages' libraries
--   **Register Allocator**
-    -   Improvements/bugfixes to support all programs with at least three registers, and possibly just two
-    -   Weighting/scoring functions for variables to spill variables that are used least frequently
-    -   Intelligent register assignment to minimize `MOV` instructions when merging values for a `Phi` IR instruction
--   **Assembly Generation**
-    -   Support for more target architectures: `wasm`, `linux/amd64`, `mac/amd64`, `windows/amd64`
-    -   Support for [Cranelift](https://cranelift.dev/) or [LLVM](https://llvm.org/) IRs to offload Assembly generation + more optimizations
-        -   This could replace core pieces of the compiler, such as the register allocator and intermediate optimizations, but this could be an interesting exercise to dramatically expand the number of target architectures
+- **Language Grammar & Parser**
+  - Support for comments with `//` or `#` syntax
+  - Support for string literals for enhanced IO
+  - More conventional function definitions, ex: `def my_func(int a) -> int { ... }`
+  - Improved error messages with line numbers for program verification
+- **Language Runtime**
+  - Support for more types, such as strings, bools, floats, and arrays
+  - Support for more built-ins: `OutputString`, `ReadFile`, etc.
+  - Support for importing other Tiny source code files
+  - Support for linking against other language to leverage libraries
+    - For example, adding FFI for the C, Rust, or C languages would allow Tiny to leverage those languages' libraries
+- **Register Allocator**
+  - Improvements/bugfixes to support all programs with at least three registers, and possibly just two
+  - Weighting/scoring functions for variables to spill variables that are used least frequently
+  - Intelligent register assignment to minimize `MOV` instructions when merging values for a `Phi` IR instruction
+- **Assembly Generation**
+  - Support for more target architectures: `wasm`, `linux/amd64`, `mac/amd64`, `windows/amd64`
+  - Support for [Cranelift](https://cranelift.dev/) or [LLVM](https://llvm.org/) IRs to offload Assembly generation + more optimizations
+    - This could replace core pieces of the compiler, such as the register allocator and intermediate optimizations, but this could be an interesting exercise to dramatically expand the number of target architectures
 
 ### EBNF Tiny Language Grammar
 
@@ -158,9 +158,9 @@ computation = "main" [ varDecl ] { funcDecl } "{" statSequence "}" "." .
 
 The language also supports the following predefined functions:
 
--   `InputNum()` - Returns an integer from the user's input (standard in)
--   `OutputNum(int)` - Outputs an integer (standard out)
--   `OutputNewLine()` - Outputs a new line (`\n` to standard out)
+- `InputNum()` - Returns an integer from the user's input (standard in)
+- `OutputNum(int)` - Outputs an integer (standard out)
+- `OutputNewLine()` - Outputs a new line (`\n` to standard out)
 
 ### MSOF Tests
 
